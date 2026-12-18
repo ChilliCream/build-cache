@@ -27,6 +27,8 @@ internal sealed record CacheEntry(
     /// served, because restoring them cannot give files the times MSBuild expects.
     /// </summary>
     public const int CurrentSchema = 2;
+
+    public string? WorkTreeRoot { get; init; }
 }
 
 /// <summary>
@@ -41,7 +43,12 @@ internal sealed record CacheEntry(
 /// a copy the time of its source and later skips it only if the two still match, so a restored
 /// copy needs this time back. 0 means unknown.
 /// </param>
-internal sealed record OutputFile(string Path, string Hash, long Size, bool Executable, long ModifiedTicks = 0);
+internal sealed record OutputFile(string Path, string Hash, long Size, bool Executable, long ModifiedTicks = 0)
+{
+    // Generated SDK text is rebased in memory on a cross-worktree hit, never published.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public byte[]? LocalContent { get; init; }
+}
 
 /// <summary>
 /// The result of one target, replayed on a cache hit.

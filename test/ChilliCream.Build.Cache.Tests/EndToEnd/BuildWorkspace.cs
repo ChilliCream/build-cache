@@ -342,6 +342,9 @@ internal sealed partial class BuildWorkspace : IDisposable
     public BuildOutcome RunTool(params string[] arguments)
         => Dotnet(Root, useServer: false, _environment, [Path.Combine(AppContext.BaseDirectory, "ChilliCream.Build.Cache.Tool.dll"), .. arguments]);
 
+    public BuildOutcome RunFromArtifactDirectory(string worktree)
+        => Dotnet(Path.Combine(worktree, "artifacts", "bin", "App", "debug"), useServer: false, _environment, ["App.dll"]);
+
     /// <summary>
     /// Runs the built <c>App</c> and returns what it printed.
     /// </summary>

@@ -461,6 +461,126 @@ public class BuildCacheEndToEndTests
         }
     }
 
+    [Fact]
+    public void RelativeWorktrees_Should_RestoreAndReadFixtureFromCurrentCheckout()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Sharing requires Unix.");
+        using var workspace = BuildWorkspace.Create();
+        workspace.Write("App/Program.cs", """
+            using System.IO;
+            using System.Runtime.CompilerServices;
+            static string Here([CallerFilePath] string path = "") => path;
+            System.Console.WriteLine(File.ReadAllText(Path.Combine(Path.GetDirectoryName(Here())!, "fixture.txt")));
+            """);
+        workspace.Append(".gitignore", "artifacts/\nfixture.txt\n");
+        workspace.Write("App/fixture.txt", "second");
+        var targets = workspace.GetPath("Directory.Build.targets");
+        File.WriteAllText(targets, File.ReadAllText(targets).Replace("</Project>", """
+              <Target Name="WriteTestCoverageMapping" AfterTargets="Build">
+                <WriteLinesToFile File="$(OutputPath).msCoverageSourceRootsMapping_App"
+                                  Lines="$(MSBuildProjectFullPath)" Encoding="Unicode" Overwrite="true" />
+              </Target>
+            </Project>
+            """, StringComparison.Ordinal));
+        var setup = workspace.RunTool("worktrees", "on");
+        Assert.True(setup.ExitCode == 0, setup.Output);
+        TestSupport.GitCommand.Run(workspace.Root, "commit", "--quiet", "-am", "relative paths");
+        var first = workspace.Build();
+        first.AssertCounts(hits: 0, misses: 2, stored: 2);
+        File.Delete(workspace.GetPath("App/fixture.txt"));
+        var worktree = workspace.Root + "-relative";
+        TestSupport.GitCommand.Run(workspace.Root, "worktree", "add", "--quiet", "--detach", worktree);
+        try
+        {
+            CopyPlugin(workspace.Root, worktree);
+            File.WriteAllText(Path.Combine(worktree, "App", "fixture.txt"), "second");
+            var restored = workspace.BuildIn(worktree);
+            restored.AssertCounts(hits: 2, misses: 0);
+            restored.AssertCompilerRuns(0);
+            var coverage = Path.Combine(worktree, "artifacts/bin/App/debug/.msCoverageSourceRootsMapping_App");
+            var bytes = File.ReadAllBytes(coverage);
+            Assert.True(bytes.AsSpan().StartsWith(System.Text.Encoding.Unicode.Preamble));
+            Assert.Contains(worktree + "/App/App.csproj", File.ReadAllText(coverage));
+            var result = workspace.RunFromArtifactDirectory(worktree);
+            Assert.True(result.ExitCode == 0, result.Output);
+            Assert.Equal("second", result.Output.Trim());
+            workspace.SetEnvironment("ChilliCreamBuildCacheMode", "Verify");
+            var verified = workspace.BuildIn(worktree);
+            Assert.Equal(2, verified.RequireSummary().Verified);
+            Assert.Empty(verified.VerifyFindings);
+        }
+        finally
+        {
+            Directory.Delete(worktree, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Build_Should_ShareEntries_When_WorktreesOptIn()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var workspace = BuildWorkspace.Create();
+        workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
+        workspace.Build().AssertCounts(hits: 0, misses: 2, stored: 2);
+        workspace.WipeOutputs();
+        var entries = workspace.EntryCount;
+        var worktree = Path.Combine(workspace.Root, "..", Path.GetFileName(workspace.Root) + "-wt");
+        TestSupport.GitCommand.Run(workspace.Root, "worktree", "add", "--quiet", worktree);
+        try
+        {
+            CopyPlugin(workspace.Root, worktree);
+
+            var outcome = workspace.BuildIn(worktree);
+
+            Assert.Equal(0, outcome.ExitCode);
+            outcome.AssertCounts(hits: 2, misses: 0);
+            outcome.AssertCompilerRuns(0);
+            Assert.Equal(entries, workspace.EntryCount);
+            var directory = Path.Combine(worktree, "Lib", "obj", "Debug", "net10.0");
+            foreach (var suffix in new[] { "csproj.FileListAbsolute.txt", "GeneratedMSBuildEditorConfig.editorconfig" })
+            {
+                Assert.Contains(Path.GetFullPath(worktree) + "/", File.ReadAllText(Path.Combine(directory, "Lib." + suffix)));
+            }
+
+            workspace.SetEnvironment("ChilliCreamBuildCacheMode", "Verify");
+            var verified = workspace.BuildIn(worktree);
+            Assert.Equal(2, verified.RequireSummary().Verified);
+            Assert.Empty(verified.VerifyFindings);
+            workspace.SetEnvironment("ChilliCreamBuildCacheMode", "ReadWrite");
+
+            // The producing tree has no outputs. Replaying stale reference paths would break compilation.
+            File.AppendAllText(Path.Combine(worktree, "App", "Program.cs"), "System.Console.WriteLine(2);");
+            var changed = workspace.BuildIn(worktree);
+            Assert.Equal(0, changed.ExitCode);
+            changed.AssertCounts(hits: 1, misses: 1);
+            changed.AssertCompilerRuns(1);
+        }
+        finally
+        {
+            Directory.Delete(worktree, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Build_Should_RejectSharedEntry_When_OutputContainsPhysicalPath()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var workspace = BuildWorkspace.Create();
+        workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
+        workspace.Write("App/Program.cs", $"System.Console.WriteLine(@\"{workspace.Root}/secret\");");
+        var build = workspace.Build();
+        build.AssertCounts(hits: 0, misses: 2, stored: 1);
+        Assert.Contains("contains a local checkout path", build.Output);
+    }
+
     private static void CopyPlugin(string from, string to)
     {
         var source = Path.Combine(from, ".plugin-a");

@@ -24,11 +24,12 @@ When the agent goes back to the first implementation, MSBuild can restore those 
 and skip the compiler. Across many simultaneous builds, every skipped compilation
 leaves CPU time available for other work, including tests.
 
-There's an important limit. **A new worktree starts cold.** Linked Git worktrees share
+**A new worktree starts cold by default.** Linked Git worktrees share
 the store, but compiled files can contain absolute paths, so each checkout path gets
 its own cache entries. An agent benefits when it builds repeatedly in its worktree.
 If you create a new path for every build and immediately discard it, you pay to fill
-the cache without getting that reuse.
+the cache without getting that reuse. For deterministic C# graphs on Unix, see the
+[experimental worktree sharing mode](developers.md#sharing-entries-across-linked-worktrees).
 
 On disposable CI runners, persist the store between jobs and use a consistent checkout
 path inside each runner. Only allow trusted builds to write to a shared store.

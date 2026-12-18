@@ -26,6 +26,7 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
           dotnet build-cache uninstall [--repository]
           dotnet build-cache enable|disable [--global]         cache on or off: this clone, or all repositories
           dotnet build-cache hardlinks on|off [--global]       hard links instead of copies in bin/ folders
+          dotnet build-cache worktrees on|off                relative paths and per-worktree artifacts for CLI builds
           dotnet build-cache status [<project>]                what applies in the current repository, and why
 
         The switches are lines ("cache=on|off", "hardlinks=on|off") in two files: one for the user, and one
@@ -73,6 +74,9 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
                     return 0;
                 case ["hardlinks", "on" or "off", "--global"]:
                     SetSwitch(SwitchFile.HardLinks, arguments[1] == "on", global: true);
+                    return 0;
+                case ["worktrees", "on" or "off"]:
+                    ConfigureWorktrees(arguments[1] == "on");
                     return 0;
                 case ["status"]:
                     ShowStatus(project: null);
@@ -237,6 +241,30 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
         }
     }
 
+    private void ConfigureWorktrees(bool on)
+    {
+        var root = GetRepositoryRoot();
+        var path = Path.Combine(root, ResponseFile.FileName);
+        if (on)
+        {
+            if (OperatingSystem.IsWindows() || root.IndexOfAny([',', '=', '\\', ';']) >= 0)
+            {
+                throw new ToolException("Relative worktree sharing requires a supported Unix checkout path.");
+            }
+
+            var nearest = ResponseFile.FindNearest(root);
+            if (nearest is not null && nearest != path && !ResponseFile.HoldsOnlyGraph(nearest))
+            {
+                throw new ToolException($"A local response file would hide settings in {nearest}.");
+            }
+        }
+
+        ResponseFile.ConfigureWorktrees(path, on);
+        output.WriteLine(on
+            ? $"build-cache: enabled relative sharing in {path}. Run tests from the artifacts output directory."
+            : $"build-cache: removed relative sharing settings from {path}.");
+    }
+
     private void ShowStatus(string? project)
     {
         var user = GetUserDirectory();
@@ -269,6 +297,7 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
 
         output.WriteLine($"What a build of {project} gets:");
         output.WriteLine($"  cache enabled: {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheEnabled")}");
+        output.WriteLine($"  worktree sharing: {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheShareWorktrees")}");
         output.WriteLine($"  hard links:    {GetBuildValue(root, project, "-getProperty:CreateHardLinksForCopyLocalIfPossible")}");
         var plugins = GetBuildValue(root, project, "-getItem:ProjectCachePlugin")
             .Split('\n')
