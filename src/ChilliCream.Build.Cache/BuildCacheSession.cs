@@ -97,7 +97,7 @@ internal sealed class BuildCacheSession
         _missReasons = missReasons;
         _hashes = hashes;
         _files = files;
-        _store = new CacheStore(layout);
+        _store = new CacheStore(layout, settings.CloneFiles);
         _ignoredOutputs = BuiltInIgnoredOutputPatterns.Concat(settings.IgnoredOutputPatterns).Select(pattern => new PathPattern(pattern)).ToArray();
         _verifyIgnoredOutputs = BuiltInVerifyIgnoredOutputPatterns.Concat(settings.VerifyIgnoredOutputPatterns).Select(pattern => new PathPattern(pattern)).ToArray();
 

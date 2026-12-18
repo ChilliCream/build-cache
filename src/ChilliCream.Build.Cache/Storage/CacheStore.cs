@@ -35,8 +35,11 @@ internal sealed class CacheStore
 
     private static readonly JsonSerializerOptions s_options = new() { WriteIndented = false };
 
-    public CacheStore(StoreLayout layout)
+    private readonly FileClone? _clone;
+
+    public CacheStore(StoreLayout layout, bool cloneFiles = true)
     {
+        _clone = cloneFiles ? new FileClone() : null;
         Layout = layout;
     }
 
@@ -162,7 +165,7 @@ internal sealed class CacheStore
 
     /// <summary>
     /// Copies a blob to <paramref name="destination"/> through a staged file next to it, so the
-    /// destination is replaced atomically and never shares storage with the blob. An existing
+    /// destination is replaced atomically and is independent of the blob. An existing
     /// destination is never written to: it may be a hard link to a file elsewhere.
     /// </summary>
     /// <param name="hash">The blob to copy.</param>
@@ -170,13 +173,25 @@ internal sealed class CacheStore
     /// <param name="executable">Whether the file gets the execute permission.</param>
     /// <param name="modifiedTicks">The modification time to give the file in UTC ticks, or 0 for the time of the copy.</param>
     public void CopyBlobTo(string hash, string destination, bool executable, long modifiedTicks = 0)
+        => StageCopy(hash, destination, executable, modifiedTicks, clone: null);
+
+    private bool StageCopy(string hash, string destination, bool executable, long modifiedTicks, FileClone? clone)
     {
         var directory = Path.GetDirectoryName(destination)!;
         Directory.CreateDirectory(directory);
         var staged = Path.Combine(directory, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.restore");
         try
         {
-            File.Copy(Layout.GetBlobPath(hash), staged, overwrite: false);
+            var source = Layout.GetBlobPath(hash);
+            if (clone is null)
+            {
+                File.Copy(source, staged, overwrite: false);
+            }
+            else if (!clone.TryCreate(source, staged))
+            {
+                return false;
+            }
+
             SetMode(staged, executable);
 
             if (modifiedTicks != 0)
@@ -185,6 +200,7 @@ internal sealed class CacheStore
             }
 
             File.Move(staged, destination, overwrite: true);
+            return true;
         }
         finally
         {
@@ -196,19 +212,23 @@ internal sealed class CacheStore
     }
 
     /// <summary>
-    /// Creates or replaces <paramref name="destination"/> with the content of a blob: as a hard
-    /// link when <paramref name="allowLink"/> is set and the store is on the same file system,
-    /// otherwise as a copy. An existing destination is never written to.
+    /// Prefers a private clone, then a hard link when allowed, then an ordinary copy.
+    /// An existing destination is never written to.
     /// </summary>
     /// <param name="hash">The blob.</param>
     /// <param name="size">The blob's length in bytes.</param>
     /// <param name="destination">The file to create or replace.</param>
     /// <param name="executable">Whether the file gets the execute permission.</param>
     /// <param name="modifiedTicks">The modification time to give the file in UTC ticks, or 0 for the current time.</param>
-    /// <param name="allowLink">Whether the file may share storage with other outputs of the same content.</param>
+    /// <param name="allowLink">Whether the file may share a writable copy with other outputs of the same content.</param>
     /// <returns><see langword="true"/> if the destination is a hard link, <see langword="false"/> if it is a copy.</returns>
     public bool Materialize(string hash, long size, string destination, bool executable, long modifiedTicks, bool allowLink)
     {
+        if (_clone is { Available: true } && StageCopy(hash, destination, executable, modifiedTicks, _clone))
+        {
+            return false;
+        }
+
         if (allowLink && !_linksUnavailable && modifiedTicks != 0)
         {
             var directory = Path.GetDirectoryName(destination)!;

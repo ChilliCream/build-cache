@@ -13,7 +13,7 @@ public class BuildCacheConfigurationTests
         workspace.WipeOutputs();
         var root = Path.Combine(workspace.UserDirectory, "links-root");
 
-        var restored = workspace.Build($"-p:ChilliCreamBuildCacheLinksRoot={root}");
+        var restored = workspace.Build("-p:ChilliCreamBuildCacheCloneFiles=false", $"-p:ChilliCreamBuildCacheLinksRoot={root}");
 
         restored.AssertCounts(hits: 2, misses: 0);
         Assert.True(restored.RequireSummary().LinkedFiles > 0, restored.Output);
@@ -115,7 +115,7 @@ public class BuildCacheConfigurationTests
         workspace.WriteRepositoryConfiguration("hardlinks=on");
         workspace.WipeOutputs();
 
-        var restored = workspace.Build();
+        var restored = workspace.Build("-p:ChilliCreamBuildCacheCloneFiles=false");
 
         restored.AssertCounts(hits: 2, misses: 0);
         Assert.True(restored.RequireSummary().LinkedFiles > 0, restored.Output);
