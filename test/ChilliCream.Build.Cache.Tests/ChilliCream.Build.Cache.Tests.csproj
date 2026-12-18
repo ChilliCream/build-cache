@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ChilliCream.Build.Cache.Tests</AssemblyName>
+    <RootNamespace>ChilliCream.Build.Cache</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- Unit tests construct MSBuild result types; MSBuild itself is never run in-process. -->
+    <PackageReference Include="Microsoft.Build" />
+    <PackageReference Include="Microsoft.Build.Framework" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChilliCream.Build.Cache\ChilliCream.Build.Cache.csproj" />
+    <ProjectReference Include="..\..\src\ChilliCream.Build.Cache.Tool\ChilliCream.Build.Cache.Tool.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- End-to-end tests copy the plugin targets into each temporary workspace. -->
+    <None Include="..\..\src\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.targets" Link="EndToEnd\ChilliCream.Build.Cache.targets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.UserLevel.targets" Link="EndToEnd\ChilliCream.Build.Cache.UserLevel.targets" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

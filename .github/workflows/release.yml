@@ -1,0 +1,135 @@
+name: Release
+
+run-name: Release ${{ github.ref_name }}
+
+# Every vX.Y.Z tag publishes ChilliCream.Build.Cache and ChilliCream.Build.Cache.Tool as X.Y.Z.
+# nuget.org trusted publishing is bound to this file name: renaming it breaks publishing.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  pack:
+    name: Test and pack
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Compute version
+        id: version
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not of the form vX.Y.Z."
+            exit 1
+          fi
+
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      # global.json selects the SDK; the projects and tests run on the .NET 10 runtime.
+      - name: Install .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+
+      - name: Test
+        run: >-
+          dotnet test ChilliCream.Build.Cache.slnx
+          -c Release
+          -noAutoResponse
+          -p:ChilliCreamBuildCacheEnabled=false
+
+      - name: Pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          dotnet pack ChilliCream.Build.Cache.slnx
+          -c Release
+          -o artifacts/packages
+          -noAutoResponse
+          -p:ChilliCreamBuildCacheEnabled=false
+          -p:ContinuousIntegrationBuild=true
+          -p:Version="$VERSION"
+
+      - name: Check packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for id in ChilliCream.Build.Cache ChilliCream.Build.Cache.Tool; do
+            if [[ ! -f "artifacts/packages/$id.$VERSION.nupkg" ]]; then
+              echo "::error::artifacts/packages/$id.$VERSION.nupkg was not produced."
+              ls -l artifacts/packages
+              exit 1
+            fi
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: nuget-packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish to NuGet
+    needs: pack
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Install .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: nuget-packages
+          path: artifacts/packages
+
+      - name: NuGet login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USERNAME }}
+
+      - name: Push packages
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          for nupkg in artifacts/packages/*.nupkg; do
+            dotnet nuget push "$nupkg" \
+              --source https://api.nuget.org/v3/index.json \
+              --api-key "$NUGET_API_KEY" \
+              --skip-duplicate
+          done

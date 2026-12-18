@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    Entry point of a user-level install. A file in MSBuild's per-user import folders
+    ($(MSBuildUserExtensionsPath)/Current/Microsoft.Common.targets/ImportAfter and
+    .../Microsoft.Common.CrossTargeting.targets/ImportAfter) imports this one, which sits next to
+    the plugin assembly and ChilliCream.Build.Cache.targets, so every build of that user gets the
+    plugin without a change to any repository.
+
+    It does nothing in CI builds: a build agent that runs under the same account must build what
+    the repository says, nothing more.
+  -->
+  <PropertyGroup Condition="'$(CI)' != 'true' and '$(GITHUB_ACTIONS)' != 'true' and '$(TF_BUILD)' != 'true' and '$(ContinuousIntegrationBuild)' != 'true'">
+    <ChilliCreamBuildCacheUserLevelImport>true</ChilliCreamBuildCacheUserLevelImport>
+    <ChilliCreamBuildCacheUserAssembly>$(MSBuildThisFileDirectory)ChilliCream.Build.Cache.dll</ChilliCreamBuildCacheUserAssembly>
+  </PropertyGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)ChilliCream.Build.Cache.targets" Condition="'$(ChilliCreamBuildCacheUserLevelImport)' == 'true'" />
+
+  <PropertyGroup>
+    <ChilliCreamBuildCacheUserLevelImport>false</ChilliCreamBuildCacheUserLevelImport>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ChilliCream.Build.Cache.Tool</AssemblyName>
+    <RootNamespace>ChilliCream.Build.Cache.Tool</RootNamespace>
+    <PackageId>ChilliCream.Build.Cache.Tool</PackageId>
+    <Description>Installs and configures ChilliCream.Build.Cache, the local build cache for dotnet build: for a user (no change to any repository) or for one clone.</Description>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <!-- "dotnet build-cache", as a global and as a local tool. -->
+    <ToolCommandName>dotnet-build-cache</ToolCommandName>
+    <RollForward>Major</RollForward>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tool ships the plugin as files it copies on install; it never loads the assembly. -->
+    <ProjectReference
+      Include="..\ChilliCream.Build.Cache\ChilliCream.Build.Cache.csproj"
+      ReferenceOutputAssembly="false"
+      OutputItemType="BuildCachePluginAssembly" />
+    <None Include="..\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.targets" Link="plugin\ChilliCream.Build.Cache.targets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.UserLevel.targets" Link="plugin\ChilliCream.Build.Cache.UserLevel.targets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChilliCream.Build.Cache.Tests" />
+  </ItemGroup>
+
+  <!-- The plugin assembly, wherever the referenced project put it, goes next to the tool. -->
+  <Target Name="_IncludeBuildCachePlugin" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="@(BuildCachePluginAssembly)" Link="plugin\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,157 @@
+<Project>
+  <!--
+    Registers the ChilliCream.Build.Cache project-cache plugin for this project.
+
+    MSBuild only loads project-cache plugins in graph builds outside Visual Studio, so builds need
+    -graph, from the command line or from a Directory.Build.rsp in or above the repository.
+
+    Every setting except ChilliCreamBuildCacheEnabled must have the same value in all projects
+    of a build: the settings travel as metadata of the plugin item, and different metadata
+    makes MSBuild start a separate plugin instance.
+
+    This file can be imported twice into one project: by the repository (a package reference or
+    its own bootstrap) and by a user-level install. Everything in it is written so that a second
+    pass changes nothing, and the repository's plugin wins in either import order (see the plugin
+    item at the end).
+  -->
+
+  <!--
+    Personal configuration: two small text files with the lines "cache=on|off" and
+    "hardlinks=on|off". The user file applies to every repository, the repository file (inside the
+    git directory, so it is never committed and all worktrees share it) overrides it for one clone.
+    They are read as text, not imported: an imported file is an input of every compilation, so
+    changing one would make every project look out of date.
+  -->
+  <PropertyGroup>
+    <!-- MSBuild's LocalAppData is the per-user data folder (on Linux ~/.local/share), with its own
+         fallback when that folder does not exist. -->
+    <ChilliCreamBuildCacheUserDirectory Condition="'$(ChilliCreamBuildCacheUserDirectory)' == '' and '$(LocalAppData)' != ''">$([System.IO.Path]::Combine('$(LocalAppData)', 'ChilliCream.Build.Cache'))</ChilliCreamBuildCacheUserDirectory>
+    <ChilliCreamBuildCacheUserConfig />
+    <ChilliCreamBuildCacheUserConfig Condition="'$(ChilliCreamBuildCacheUserDirectory)' != ''">$([System.IO.Path]::Combine('$(ChilliCreamBuildCacheUserDirectory)', 'config'))</ChilliCreamBuildCacheUserConfig>
+
+    <!-- The nearest .git above the project: a directory in a clone, a file in a worktree. -->
+    <ChilliCreamBuildCacheGitDirectoryParent>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</ChilliCreamBuildCacheGitDirectoryParent>
+    <ChilliCreamBuildCacheGitFileParent>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git'))</ChilliCreamBuildCacheGitFileParent>
+    <ChilliCreamBuildCacheIsWorktree>false</ChilliCreamBuildCacheIsWorktree>
+    <ChilliCreamBuildCacheIsWorktree Condition="'$(ChilliCreamBuildCacheGitFileParent)' != '' and ('$(ChilliCreamBuildCacheGitDirectoryParent)' == '' or $(ChilliCreamBuildCacheGitFileParent.Length) &gt; $(ChilliCreamBuildCacheGitDirectoryParent.Length))">true</ChilliCreamBuildCacheIsWorktree>
+    <ChilliCreamBuildCacheGitDirectory />
+    <ChilliCreamBuildCacheGitDirectory Condition="'$(ChilliCreamBuildCacheIsWorktree)' != 'true' and '$(ChilliCreamBuildCacheGitDirectoryParent)' != ''">$([System.IO.Path]::Combine('$(ChilliCreamBuildCacheGitDirectoryParent)', '.git'))</ChilliCreamBuildCacheGitDirectory>
+  </PropertyGroup>
+
+  <!-- A worktree's .git file names its own git directory, whose commondir file names the clone's. -->
+  <PropertyGroup Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">
+    <ChilliCreamBuildCacheGitFileText>$([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheGitFileParent)/.git').Trim())</ChilliCreamBuildCacheGitFileText>
+    <ChilliCreamBuildCacheWorktreeGitDirectory />
+    <ChilliCreamBuildCacheWorktreeGitDirectory Condition="$(ChilliCreamBuildCacheGitFileText.StartsWith('gitdir:'))">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(ChilliCreamBuildCacheGitFileParent)', $(ChilliCreamBuildCacheGitFileText.Substring(7).Trim())))))</ChilliCreamBuildCacheWorktreeGitDirectory>
+    <ChilliCreamBuildCacheGitDirectory Condition="'$(ChilliCreamBuildCacheWorktreeGitDirectory)' != '' and Exists('$(ChilliCreamBuildCacheWorktreeGitDirectory)/commondir')">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(ChilliCreamBuildCacheWorktreeGitDirectory)', $([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheWorktreeGitDirectory)/commondir').Trim())))))</ChilliCreamBuildCacheGitDirectory>
+    <ChilliCreamBuildCacheGitDirectory Condition="'$(ChilliCreamBuildCacheGitDirectory)' == ''">$(ChilliCreamBuildCacheWorktreeGitDirectory)</ChilliCreamBuildCacheGitDirectory>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ChilliCreamBuildCacheRepositoryConfig />
+    <ChilliCreamBuildCacheRepositoryConfig Condition="'$(ChilliCreamBuildCacheGitDirectory)' != ''">$([System.IO.Path]::Combine('$(ChilliCreamBuildCacheGitDirectory)', 'chillicream-build-cache', 'config'))</ChilliCreamBuildCacheRepositoryConfig>
+    <ChilliCreamBuildCacheUserConfigText />
+    <ChilliCreamBuildCacheUserConfigText Condition="'$(ChilliCreamBuildCacheUserConfig)' != '' and Exists('$(ChilliCreamBuildCacheUserConfig)')">$([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheUserConfig)').Replace(' ', '').ToLowerInvariant())</ChilliCreamBuildCacheUserConfigText>
+    <ChilliCreamBuildCacheRepositoryConfigText />
+    <ChilliCreamBuildCacheRepositoryConfigText Condition="'$(ChilliCreamBuildCacheRepositoryConfig)' != '' and Exists('$(ChilliCreamBuildCacheRepositoryConfig)')">$([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheRepositoryConfig)').Replace(' ', '').ToLowerInvariant())</ChilliCreamBuildCacheRepositoryConfigText>
+
+    <!-- The repository file wins over the user file. -->
+    <ChilliCreamBuildCacheConfiguredCache />
+    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('cache=on'))">on</ChilliCreamBuildCacheConfiguredCache>
+    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
+    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=on'))">on</ChilliCreamBuildCacheConfiguredCache>
+    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
+    <ChilliCreamBuildCacheConfiguredHardLinks />
+    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=on'))">on</ChilliCreamBuildCacheConfiguredHardLinks>
+    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=off'))">off</ChilliCreamBuildCacheConfiguredHardLinks>
+    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('hardlinks=on'))">on</ChilliCreamBuildCacheConfiguredHardLinks>
+    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('hardlinks=off'))">off</ChilliCreamBuildCacheConfiguredHardLinks>
+  </PropertyGroup>
+
+  <!--
+    ChilliCreamBuildCacheEnabled set on the command line, in the environment or in a project file
+    wins over the configuration files, so a project that must always build (it sets the property to
+    false) stays out of the cache whatever a developer configured. A cache that is configured off
+    and not turned on that way leaves the build completely alone ("inert").
+  -->
+  <PropertyGroup>
+    <ChilliCreamBuildCacheInert>false</ChilliCreamBuildCacheInert>
+    <ChilliCreamBuildCacheInert Condition="'$(ChilliCreamBuildCacheConfiguredCache)' == 'off' and '$(ChilliCreamBuildCacheEnabled)' != 'true'">true</ChilliCreamBuildCacheInert>
+    <ChilliCreamBuildCacheEnabled Condition="'$(ChilliCreamBuildCacheEnabled)' == '' and '$(ChilliCreamBuildCacheConfiguredCache)' == 'off'">false</ChilliCreamBuildCacheEnabled>
+    <ChilliCreamBuildCacheEnabled Condition="'$(ChilliCreamBuildCacheEnabled)' == ''">true</ChilliCreamBuildCacheEnabled>
+    <ChilliCreamBuildCacheMode Condition="'$(ChilliCreamBuildCacheMode)' == ''">ReadWrite</ChilliCreamBuildCacheMode>
+    <ChilliCreamBuildCacheMaxSizeInMegabytes Condition="'$(ChilliCreamBuildCacheMaxSizeInMegabytes)' == ''">20480</ChilliCreamBuildCacheMaxSizeInMegabytes>
+    <ChilliCreamBuildCacheEnvironmentVariables Condition="'$(ChilliCreamBuildCacheEnvironmentVariables)' == ''">CI;CI_BUILD;ContinuousIntegrationBuild;TF_BUILD;GITHUB_ACTIONS;NUGET_PACKAGES;DOTNET_ROOT</ChilliCreamBuildCacheEnvironmentVariables>
+    <ChilliCreamBuildCacheExplain Condition="'$(ChilliCreamBuildCacheExplain)' == ''">false</ChilliCreamBuildCacheExplain>
+  </PropertyGroup>
+
+  <!--
+    The SDK reads the current commit from .git and writes it into the informational version
+    (1.0.0+<sha>) and the SourceLink data, so every commit would change every assembly. Where
+    this file is imported these queries are off, also when one build turns the cache off with
+    ChilliCreamBuildCacheEnabled=false, so that does not change outputs. They stay on in CI builds
+    (CI or ContinuousIntegrationBuild set), which publish packages that need SourceLink, with
+    ChilliCreamBuildCacheKeepSourceRevision=true, and when the cache is configured off; the plugin
+    adds the commit to the key of every project that queries it.
+  -->
+  <PropertyGroup Condition="'$(ChilliCreamBuildCacheInert)' != 'true' and '$(ChilliCreamBuildCacheKeepSourceRevision)' != 'true' and '$(ContinuousIntegrationBuild)' != 'true' and '$(CI)' != 'true'">
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+
+  <!--
+    Hard links instead of copies for the dependency files in output folders (package and
+    referenced-project assemblies), which are most of a build's output. One switch governs both
+    what MSBuild does when it builds a project and what the plugin does when it restores one.
+    "hardlinks=on|off" in a configuration file decides; without it a value the repository set
+    stays, and otherwise links are on (not when the cache is configured off). Inside Visual Studio
+    MSBuild copies regardless. The other CreateHardLinksFor* properties stay off: they link output
+    files to the intermediate assembly, which the compiler rewrites in place.
+  -->
+  <PropertyGroup>
+    <CreateHardLinksForCopyLocalIfPossible Condition="'$(ChilliCreamBuildCacheConfiguredHardLinks)' == 'on'">true</CreateHardLinksForCopyLocalIfPossible>
+    <CreateHardLinksForCopyLocalIfPossible Condition="'$(ChilliCreamBuildCacheConfiguredHardLinks)' == 'off'">false</CreateHardLinksForCopyLocalIfPossible>
+    <CreateHardLinksForCopyLocalIfPossible Condition="'$(CreateHardLinksForCopyLocalIfPossible)' == '' and '$(ChilliCreamBuildCacheInert)' != 'true'">true</CreateHardLinksForCopyLocalIfPossible>
+  </PropertyGroup>
+
+  <!--
+    The plugin item. A project can import this file from the repository (package or bootstrap) and
+    from a user-level install, in either order: the user-level files come last in an ordinary
+    build and first in the outer build of a multi-targeted project. MSBuild accepts one plugin per
+    build, so the repository's copy always wins: it removes an item the user-level copy added, and
+    the user-level copy adds none once the repository's copy has run.
+  -->
+  <PropertyGroup>
+    <ChilliCreamBuildCacheSelectedAssembly>$(ChilliCreamBuildCacheAssembly)</ChilliCreamBuildCacheSelectedAssembly>
+    <ChilliCreamBuildCacheSelectedAssembly Condition="'$(ChilliCreamBuildCacheSelectedAssembly)' == ''">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', 'net10.0', 'ChilliCream.Build.Cache.dll'))</ChilliCreamBuildCacheSelectedAssembly>
+    <ChilliCreamBuildCacheSelectedAssembly Condition="'$(ChilliCreamBuildCacheUserLevelImport)' == 'true'">$(ChilliCreamBuildCacheUserAssembly)</ChilliCreamBuildCacheSelectedAssembly>
+    <ChilliCreamBuildCacheRegister>false</ChilliCreamBuildCacheRegister>
+    <ChilliCreamBuildCacheRegister Condition="'$(ChilliCreamBuildCacheEnabled)' == 'true' and Exists('$(ChilliCreamBuildCacheSelectedAssembly)') and ('$(ChilliCreamBuildCacheUserLevelImport)' != 'true' or '$(ChilliCreamBuildCacheRegisteredBy)' != 'repository')">true</ChilliCreamBuildCacheRegister>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ChilliCreamBuildCacheUserLevelImport)' != 'true' or '$(ChilliCreamBuildCacheRegister)' == 'true'">
+    <ProjectCachePlugin Remove="@(ProjectCachePlugin->WithMetadataValue('ChilliCreamBuildCache', 'true'))" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ChilliCreamBuildCacheRegister)' == 'true'">
+    <ProjectCachePlugin Include="$(ChilliCreamBuildCacheSelectedAssembly)">
+      <ChilliCreamBuildCache>true</ChilliCreamBuildCache>
+      <Mode>$(ChilliCreamBuildCacheMode)</Mode>
+      <Root>$(ChilliCreamBuildCacheRoot)</Root>
+      <LinksRoot>$(ChilliCreamBuildCacheLinksRoot)</LinksRoot>
+      <MaxSizeInMegabytes>$(ChilliCreamBuildCacheMaxSizeInMegabytes)</MaxSizeInMegabytes>
+      <Salt>$(ChilliCreamBuildCacheSalt)</Salt>
+      <EnvironmentVariables>$(ChilliCreamBuildCacheEnvironmentVariables)</EnvironmentVariables>
+      <IgnoredGlobalProperties>$(ChilliCreamBuildCacheIgnoredGlobalProperties)</IgnoredGlobalProperties>
+      <IgnoredProperties>$(ChilliCreamBuildCacheIgnoredProperties)</IgnoredProperties>
+      <IgnoredOutputPatterns>$(ChilliCreamBuildCacheIgnoredOutputPatterns)</IgnoredOutputPatterns>
+      <VerifyIgnoredOutputPatterns>$(ChilliCreamBuildCacheVerifyIgnoredOutputPatterns)</VerifyIgnoredOutputPatterns>
+      <Explain>$(ChilliCreamBuildCacheExplain)</Explain>
+      <HardLinks>$(CreateHardLinksForCopyLocalIfPossible)</HardLinks>
+    </ProjectCachePlugin>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' != 'true'">repository</ChilliCreamBuildCacheRegisteredBy>
+    <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' == 'true' and '$(ChilliCreamBuildCacheRegister)' == 'true'">user</ChilliCreamBuildCacheRegisteredBy>
+  </PropertyGroup>
+</Project>

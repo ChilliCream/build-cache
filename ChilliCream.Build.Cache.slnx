@@ -1,0 +1,14 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/ChilliCream.Build.Cache/ChilliCream.Build.Cache.csproj" />
+    <Project Path="src/ChilliCream.Build.Cache.Tool/ChilliCream.Build.Cache.Tool.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/ChilliCream.Build.Cache.Tests/ChilliCream.Build.Cache.Tests.csproj" />
+  </Folder>
+</Solution>
