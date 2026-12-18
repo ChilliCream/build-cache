@@ -31,7 +31,7 @@ Add this item group inside the root `Directory.Build.props` project element.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ChilliCream.Build.Cache" Version="0.1.0" PrivateAssets="all" />
+  <PackageReference Include="ChilliCream.Build.Cache" Version="0.1.1" PrivateAssets="all" />
 </ItemGroup>
 ```
 
@@ -83,7 +83,7 @@ The store keeps one copy of each distinct file content. Set
 threshold. On the same filesystem, eligible outputs can share a writable copy via
 hard links. Across mounts, the plugin falls back to copying.
 
-The upcoming release adds
+Version 0.1.1 adds
 `ChilliCreamBuildCacheLinksRoot`. Set it to a private temporary directory on the same
 mount as your outputs. This lets projects reuse a single local copy of a common DLL
 while keeping the shared cache on another volume. Clean up that directory after the job.
