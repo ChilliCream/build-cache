@@ -18,6 +18,7 @@ internal static class BuildCacheSettingsParser
     public const string IgnoredOutputPatternsKey = "IgnoredOutputPatterns";
     public const string VerifyIgnoredOutputPatternsKey = "VerifyIgnoredOutputPatterns";
     public const string ExplainKey = "Explain";
+    public const string CloneFilesKey = "CloneFiles";
     public const string HardLinksKey = "HardLinks";
 
     public static SettingsParseResult Parse(IReadOnlyDictionary<string, string>? metadata)
@@ -71,6 +72,13 @@ internal static class BuildCacheSettingsParser
             return Fail(HardLinksKey, hardLinksText, "true, false");
         }
 
+        var cloneText = Get(values, CloneFilesKey);
+        var cloneFiles = true;
+        if (cloneText.Length > 0 && !bool.TryParse(cloneText, out cloneFiles))
+        {
+            return Fail(CloneFilesKey, cloneText, "true, false");
+        }
+
         var root = Get(values, RootKey);
         var linksRoot = Get(values, LinksRootKey);
         if (linksRoot.Length > 0 && !Path.IsPathFullyQualified(linksRoot))
@@ -91,7 +99,8 @@ internal static class BuildCacheSettingsParser
                 SplitList(Get(values, VerifyIgnoredOutputPatternsKey)),
                 explain,
                 hardLinks,
-                linksRoot.Length == 0 ? null : linksRoot));
+                linksRoot.Length == 0 ? null : linksRoot,
+                cloneFiles));
     }
 
     private static string Get(Dictionary<string, string> values, string key)

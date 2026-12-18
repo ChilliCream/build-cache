@@ -80,8 +80,9 @@ the JSON report under `v1/verify/` and the number of projects compared.
 
 The store keeps one copy of each distinct file content. Set
 `ChilliCreamBuildCacheMaxSizeInMegabytes` to adjust the default 20,480 MiB eviction
-threshold. On the same filesystem, eligible outputs can share a writable copy via
-hard links. Across mounts, the plugin falls back to copying.
+threshold. The upcoming release first tries [copy-on-write restores](docs/reference.md#how-outputs-are-restored)
+on supported volumes. When cloning is unavailable, eligible outputs on the same
+filesystem can share a writable copy via hard links. Across mounts, the plugin falls back to copying.
 
 The upcoming release adds
 `ChilliCreamBuildCacheLinksRoot`. Set it to a private temporary directory on the same

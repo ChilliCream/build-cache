@@ -15,10 +15,10 @@ namespace ChilliCream.Build.Cache.Settings;
 /// <param name="Explain">Whether to log every key difference on a miss, rather than a summary.</param>
 /// <param name="HardLinks">
 /// Whether restored output-folder assemblies may be hard links into the store. It follows
-/// <c>CreateHardLinksForCopyLocalIfPossible</c>, so MSBuild's copies and the plugin's restores
-/// are either both links or both copies.
+/// <c>CreateHardLinksForCopyLocalIfPossible</c>, which also controls dependency links during compilation.
 /// </param>
 /// <param name="LinksRoot">Optional local root for writable link sources and their staging files.</param>
+/// <param name="CloneFiles">Prefer copy-on-write restores where available.</param>
 internal sealed record BuildCacheSettings(
     BuildCacheMode Mode,
     string? Root,
@@ -31,7 +31,8 @@ internal sealed record BuildCacheSettings(
     IReadOnlyList<string> VerifyIgnoredOutputPatterns,
     bool Explain,
     bool HardLinks = true,
-    string? LinksRoot = null)
+    string? LinksRoot = null,
+    bool CloneFiles = true)
 {
     public const long DefaultMaxSizeInMegabytes = 20480;
 

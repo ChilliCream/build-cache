@@ -8,11 +8,50 @@ public class CacheStoreTests
     private static readonly DateTime s_time = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void Materialize_Should_PreferPrivateCopies_When_VolumeSupportsClones()
+    {
+        using var directory = new TestDirectory();
+        var layout = new StoreLayout(directory.Combine("store"), directory.Path);
+        var store = new CacheStore(layout);
+        var (hash, size) = AddBlob(store, directory, new string('A', 8192));
+        var blob = layout.GetBlobPath(hash);
+        var supported = new FileClone().TryCreate(blob, directory.Combine("probe"));
+        if (Environment.GetEnvironmentVariable("REQUIRE_FILE_CLONES") == "true")
+        {
+            Assert.True(supported, "The test volume must support native clones.");
+        }
+
+        var original = directory.Write("prior", "unchanged");
+        var output = directory.Combine("a.dll");
+        Assert.Equal(HardLinkResult.Created, HardLink.TryCreate(original, output));
+        var intermediate = directory.Combine("obj", "a.dll");
+        var linked = store.Materialize(hash, size, output, true, s_time.Ticks, allowLink: true);
+        Assert.False(store.Materialize(hash, size, intermediate, false, s_time.Ticks, allowLink: false));
+
+        Assert.Equal(!supported, linked);
+        Assert.Equal(supported ? 0 : size, store.LinkSourceBytes);
+        Assert.Equal("unchanged", File.ReadAllText(original));
+        Assert.Equal(s_time, File.GetLastWriteTimeUtc(output));
+        Assert.Equal(hash, ContentHash.OfFile(output));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.True(File.GetUnixFileMode(output).HasFlag(UnixFileMode.UserExecute));
+            Assert.False(File.GetUnixFileMode(intermediate).HasFlag(UnixFileMode.UserExecute));
+        }
+
+        File.WriteAllText(output, "changed");
+        Assert.Equal(hash, ContentHash.OfFile(intermediate));
+        File.WriteAllText(intermediate, "changed too");
+        Assert.Equal(hash, ContentHash.OfFile(blob));
+        Assert.Empty(Directory.EnumerateFiles(directory.Path, "*.restore", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public void Materialize_Should_ReuseOneLocalSource_When_ProjectsRestoreConcurrently()
     {
         using var directory = new TestDirectory();
         var layout = new StoreLayout(directory.Combine("store"), directory.Path, directory.Combine("local"));
-        var store = new CacheStore(layout);
+        var store = new CacheStore(layout, cloneFiles: false);
         var (hash, size) = AddBlob(store, directory, "content");
         var outputs = Enumerable.Range(0, 16).Select(i => directory.Combine($"project-{i}", "a.dll")).ToArray();
 
@@ -36,7 +75,7 @@ public class CacheStoreTests
     {
         using var directory = new TestDirectory();
         var blocked = directory.Write("blocked", "file");
-        var store = new CacheStore(new StoreLayout(directory.Combine("store"), directory.Path, blocked));
+        var store = new CacheStore(new StoreLayout(directory.Combine("store"), directory.Path, blocked), cloneFiles: false);
         var (hash, size) = AddBlob(store, directory, "content");
         var output = directory.Combine("bin", "a.dll");
 
@@ -301,7 +340,7 @@ public class CacheStoreTests
     }
 
     private static CacheStore CreateStore(TestDirectory directory)
-        => new(new StoreLayout(directory.Combine("store"), directory.Combine("repo")));
+        => new(new StoreLayout(directory.Combine("store"), directory.Combine("repo")), cloneFiles: false);
 
     private static CacheEntry CreateEntry(string key)
         => new(

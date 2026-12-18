@@ -45,14 +45,26 @@ atomic moves. An entry becomes visible after its blobs are stored.
 
 ## How outputs are restored
 
-Many projects reference the same libraries. When two projects need the same assembly,
-the plugin can create two hard links to a single writable copy. It keeps this copy separate
-from the stored content, so editing an output cannot change the original blob.
+On a hit the cache first tries to create independent copies of both `bin/` and `obj/`
+files directly from the stored blobs. Copy-on-write files can share physical data until
+a write occurs. Editing a clone leaves the original and other clones intact. Keep the
+store and checkout on the same volume to take advantage of this.
 
-Files can share a link source when their content, modification time and executable bit
-match. Eligible outputs include assemblies, symbols, native libraries and accompanying
-XML documentation in `bin/`. The plugin copies mutable files and intermediate outputs in
-`obj/` independently. It also copies files when hard links are unavailable.
+- On macOS the cache uses `clonefile` on APFS.
+- On Linux the cache tries `FICLONE`, supported by Btrfs and reflink-enabled XFS.
+- On Windows 11 24H2 and Windows Server 2025 or newer, the cache prefers Windows file
+  copies on volumes with block refcounting, such as a [ReFS Dev Drive](https://learn.microsoft.com/en-us/windows/dev-drive/#block-cloning-support).
+  Windows decides which copies can share blocks. NTFS uses the fallback below.
+
+If cloning is unavailable or you pass `-p:ChilliCreamBuildCacheCloneFiles=false`, the
+cache can hard-link assemblies, symbols, native libraries and accompanying XML documentation
+in `bin/` to writable copies under `links/`. Files share a link source when their content,
+timestamp and executable bit match. The original blobs in `cas/` stay separate.
+Other outputs, including all intermediate files in `obj/`, get independent copies.
+The cache also copies when hard links are unavailable or disabled.
+
+The build summary counts clones as logical bytes copied. This count does not measure
+physical disk writes. The clone setting only affects the cache restore path.
 
 The package also defaults `CreateHardLinksForCopyLocalIfPossible` to `true`, which makes MSBuild
 hard-link the dependency files it copies into `bin/` (to the NuGet package folder and to other
@@ -109,6 +121,7 @@ All settings are MSBuild properties (`-p:`, `Directory.Build.props` or environme
 | `ChilliCreamBuildCacheEnabled` | `true` | `false` turns the cache off |
 | `ChilliCreamBuildCacheMode` | `ReadWrite` | `ReadWrite`, `ReadOnly` (serve, never store), `WriteOnly` (store, never serve), `Verify` (rebuild and compare with stored entries) |
 | `ChilliCreamBuildCacheRoot` | git common dir + `/chillicream-build-cache` | Store location |
+| `ChilliCreamBuildCacheCloneFiles` | `true` | Prefer independent copy-on-write restores before considering hard links (after 0.1.0) |
 | `ChilliCreamBuildCacheLinksRoot` | Store root | Absolute path for local hard-link sources and staging files (after 0.1.0) |
 | `ChilliCreamBuildCacheMaxSizeInMegabytes` | `20480` | Eviction threshold |
 | `ChilliCreamBuildCacheSalt` | empty | Any change starts from an empty cache |
