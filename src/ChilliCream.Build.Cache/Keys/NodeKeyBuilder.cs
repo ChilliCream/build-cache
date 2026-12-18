@@ -10,8 +10,8 @@ namespace ChilliCream.Build.Cache.Keys;
 /// Computes node keys.
 /// </summary>
 /// <remarks>
-/// A key covers, in this order: the schema version, the toolchain, the repository root (outputs
-/// and replayed results contain absolute paths), the salt, the allowlisted environment
+/// A key covers, in this order: the schema version, the toolchain, the checkout root
+/// (or common git directory when sharing is enabled), the salt, the allowlisted environment
 /// variables, the project path, the included evaluated properties, the evaluated items, the
 /// content of every input file and the keys of all referenced nodes. Keys are built from inputs
 /// only, so a dependency that changes changes every dependent key.
@@ -20,10 +20,12 @@ internal sealed class NodeKeyBuilder
 {
     private readonly KeyContext _context;
     private readonly bool _recordProperties;
+    private readonly string? _sharedRoot;
 
-    public NodeKeyBuilder(KeyContext context, bool recordProperties)
+    public NodeKeyBuilder(KeyContext context, bool recordProperties, string? sharedRoot = null)
     {
         _context = context;
+        _sharedRoot = sharedRoot;
         _recordProperties = recordProperties;
     }
 
@@ -67,7 +69,7 @@ internal sealed class NodeKeyBuilder
             .Where(property => !UnlabeledGlobalProperties.Contains(property.Key))
             .Where(property => _context.Properties.Includes(property.Key, property.Value))
             .OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(property => $"{property.Key}={property.Value}")
+            .Select(property => $"{property.Key}={(_sharedRoot is null ? property.Value : Canonicalize(property.Value, property.Key))}")
             .ToArray();
         return globals.Length == 0 ? path : $"{path} ({string.Join(", ", globals)})";
     }
@@ -83,7 +85,7 @@ internal sealed class NodeKeyBuilder
 
         var includedProperties = project.Properties
             .Where(property => _context.Properties.Includes(property.Key, property.Value))
-            .Select(property => new KeyValuePair<string, string>(property.Key, NormalizeValue(property.Value)))
+            .Select(property => new KeyValuePair<string, string>(property.Key, Canonicalize(property.Value, property.Key)))
             .OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var propertiesHash = HashPairs(includedProperties);
@@ -91,12 +93,18 @@ internal sealed class NodeKeyBuilder
 
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var stamps = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
+        var assets = _sharedRoot is null ? null : project.GetFullPathProperty("ProjectAssetsFile");
         foreach (var input in InputFileCollector.Collect(project, _context.Files, _context.OutputRoots))
         {
             var display = _context.Files.ToRelative(input.FullPath) ?? input.FullPath;
             if (input.HashContent)
             {
                 files[display] = _context.Hashes.GetHash(input.FullPath, out var stamp);
+                if (stamp != FileStamp.Missing && input.FullPath == assets)
+                {
+                    files[display] = ContentHash.OfText(WorkTreePaths.Normalize(File.ReadAllText(assets), _context.RepositoryRoot));
+                }
+
                 stamps[input.FullPath] = stamp;
             }
             else
@@ -138,7 +146,7 @@ internal sealed class NodeKeyBuilder
 
         Line("schema", KeyContext.SchemaVersion.ToString(CultureInfo.InvariantCulture));
         Line("toolchain", _context.Toolchain);
-        Line("root", _context.RepositoryRoot);
+        Line(_sharedRoot is null ? "root" : "shared-root", _sharedRoot ?? _context.RepositoryRoot);
         Line("salt", _context.Salt);
         foreach (var (name, value) in _context.EnvironmentValues)
         {
@@ -175,7 +183,7 @@ internal sealed class NodeKeyBuilder
                 ? includedProperties.ToDictionary(property => property.Key, property => property.Value, StringComparer.OrdinalIgnoreCase)
                 : null);
 
-        return new NodeKey(Convert.ToHexStringLower(hash.GetHashAndReset()), components, stamps);
+        return new NodeKey(Convert.ToHexStringLower(hash.GetHashAndReset()), components, stamps) { Shared = _sharedRoot is not null };
     }
 
     /// <summary>
@@ -200,20 +208,27 @@ internal sealed class NodeKeyBuilder
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private static string HashItems(IEnumerable<ItemSnapshot> items)
+    private string Canonicalize(string value, string? property = null)
+    {
+        var normalized = NormalizeValue(value);
+        var root = property == "MSBuildProjectDirectoryNoRoot" ? _context.RepositoryRoot.TrimStart('/') : _context.RepositoryRoot;
+        return _sharedRoot is null ? normalized : WorkTreePaths.Normalize(normalized, root);
+    }
+
+    private string HashItems(IEnumerable<ItemSnapshot> items)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var item in items)
         {
             hash.AppendData(Encoding.UTF8.GetBytes(item.ItemType));
             hash.AppendData("\0"u8);
-            hash.AppendData(Encoding.UTF8.GetBytes(NormalizeValue(item.EvaluatedInclude)));
+            hash.AppendData(Encoding.UTF8.GetBytes(Canonicalize(item.EvaluatedInclude)));
             foreach (var (name, value) in item.Metadata)
             {
                 hash.AppendData("\0"u8);
                 hash.AppendData(Encoding.UTF8.GetBytes(name));
                 hash.AppendData("="u8);
-                hash.AppendData(Encoding.UTF8.GetBytes(NormalizeValue(value)));
+                hash.AppendData(Encoding.UTF8.GetBytes(Canonicalize(value)));
             }
 
             hash.AppendData("\n"u8);

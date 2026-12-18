@@ -13,6 +13,8 @@ internal sealed record NodeKey(
     KeyComponents Components,
     IReadOnlyDictionary<string, FileStamp> InputStamps)
 {
+    public bool Shared { get; init; }
+
     /// <summary>
     /// Returns the key of the entry for building this node. Every cacheable request runs
     /// <c>Build</c>; the information targets requested alongside it do not change the outputs,

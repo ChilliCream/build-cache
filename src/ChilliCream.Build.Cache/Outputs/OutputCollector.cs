@@ -38,7 +38,7 @@ internal static class OutputCollector
             .ToArray();
         foreach (var root in roots)
         {
-            if (!IsUnder(root, projectDirectory))
+            if (!IsUnder(root, projectDirectory) && !WorkTreePaths.HasArtifactLayout(project, files.WorkTreeRoot))
             {
                 return new OutputCollection.Uncacheable($"its output folder {root} is outside the project directory");
             }

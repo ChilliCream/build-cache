@@ -98,6 +98,19 @@
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
 
+  <!-- Relative paths assume the test host starts in artifacts/bin/project/pivot. -->
+  <PropertyGroup Condition="'$(ChilliCreamBuildCacheShareWorktrees)' == 'relative' and '$(PathMap)' == '' and '$(ChilliCreamBuildCacheInert)' != 'true' and '$(OS)' != 'Windows_NT' and '$(UseArtifactsOutput)' == 'true' and '$(DeterministicSourcePaths)' != 'true'">
+    <ChilliCreamBuildCacheCheckout>$(ChilliCreamBuildCacheGitDirectoryParent)</ChilliCreamBuildCacheCheckout>
+    <ChilliCreamBuildCacheCheckout Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">$(ChilliCreamBuildCacheGitFileParent)</ChilliCreamBuildCacheCheckout>
+    <PathMap Condition="'$(ChilliCreamBuildCacheCheckout)' != '' and '$(ArtifactsPath)' == '$(ChilliCreamBuildCacheCheckout)/artifacts' and '$(OutputPath)' == '$(ArtifactsPath)/bin/$(ArtifactsProjectName)/$(ArtifactsPivots)/' and ('$(OutDir)' == '' or '$(OutDir)' == '$(OutputPath)')">$(ChilliCreamBuildCacheCheckout)/=../../../../</PathMap>
+  </PropertyGroup>
+
+  <!-- A single compiler source root across worktrees. Respect project-defined mappings. -->
+  <PropertyGroup Condition="'$(ChilliCreamBuildCacheShareWorktrees)' == 'true' and '$(PathMap)' == '' and '$(ChilliCreamBuildCacheInert)' != 'true' and '$(OS)' != 'Windows_NT'">
+    <PathMap Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">$(ChilliCreamBuildCacheGitFileParent)=/_/repo</PathMap>
+    <PathMap Condition="'$(ChilliCreamBuildCacheIsWorktree)' != 'true' and '$(ChilliCreamBuildCacheGitDirectoryParent)' != ''">$(ChilliCreamBuildCacheGitDirectoryParent)=/_/repo</PathMap>
+  </PropertyGroup>
+
   <!--
     Hard links instead of copies for the dependency files in output folders (package and
     referenced-project assemblies), which are most of a build's output. One switch governs both
