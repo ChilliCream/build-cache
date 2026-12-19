@@ -65,9 +65,12 @@ executes tests on every invocation. Use `-v:n` to see the inner build summary.
 The outer test request may also print a separate summary with zero hits.
 `--no-build` continues to require existing binaries.
 
-This option works independently of worktree sharing. The prototype uses a
-single-node graph per test project and serializes those builds in a checkout to
-protect shared dependencies. Large solutions and cold builds may be slower.
+This option works independently of worktree sharing. For a graph invocation the prototype collects eligible test entry points and
+submits one compilation graph to MSBuild with up to four workers. All test
+projects in that invocation share dependency builds. VSTest dispatches through
+a proxy target with VSTestNoBuild enabled. Microsoft.Testing.Platform runs
+tests after its build phase. Separate invocations can still compete for the
+same output files. Use separate checkouts for concurrent agents.
 Different build properties or switching between project and solution invocations
 can produce separate entries. The prototype targets single-framework SDK projects
 and relies on the SDK's internal `_MTPBuild` target for Microsoft.Testing.Platform.
