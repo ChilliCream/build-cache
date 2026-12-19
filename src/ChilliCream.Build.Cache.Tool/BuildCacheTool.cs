@@ -27,9 +27,10 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
           dotnet build-cache enable|disable [--global]         cache on or off: this clone, or all repositories
           dotnet build-cache tests on|off [--global]           cache compilation for dotnet test (default on)
           dotnet build-cache hardlinks on|off [--global]       hard links instead of copies in bin/ folders
+          dotnet build-cache worktrees on|off [--global]       share builds using per-checkout outputs (Unix)
           dotnet build-cache status [<project>]                what applies in the current repository, and why
 
-        The switches are lines ("cache=on|off", "tests=on|off", "hardlinks=on|off") in two files: one for the user, and one
+        The cache, tests, hardlinks and worktrees switches are saved for the user or
         inside the git directory of a clone, which wins. A value on the command line
         (-p:ChilliCreamBuildCacheEnabled=...) or in a project file wins over both.
 
@@ -73,6 +74,10 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
                 case [SwitchFile.HardLinks or SwitchFile.Tests, "on" or "off", "--global"]:
                     SetSwitch(arguments[0], arguments[1] == "on", global: arguments.Length == 3);
                     return 0;
+                case ["worktrees", "on" or "off"]:
+                case ["worktrees", "on" or "off", "--global"]:
+                    ConfigureWorktrees(arguments[1] == "on", global: arguments.Length == 3);
+                    return 0;
                 case ["status"]:
                     ShowStatus(project: null);
                     return 0;
@@ -110,6 +115,23 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
                 """);
         }
 
+        if (!OperatingSystem.IsWindows())
+        {
+            var props = GetWorktreeImport();
+            Directory.CreateDirectory(Path.GetDirectoryName(props)!);
+            var config = System.Security.SecurityElement.Escape(Path.Combine(plugin, PluginPayload.ConfigurationFileName));
+            File.WriteAllText(props, $"""
+                <Project>
+                  <PropertyGroup Condition="'$(CI)' != 'true' and '$(GITHUB_ACTIONS)' != 'true' and '$(TF_BUILD)' != 'true'
+                                            and '$(ContinuousIntegrationBuild)' != 'true' and '$(MSBuildProjectExtension)' == '.csproj'
+                                            and $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.3'))">
+                    <ChilliCreamBuildCacheEarlyImport>true</ChilliCreamBuildCacheEarlyImport>
+                  </PropertyGroup>
+                  <Import Project="{config}" Condition="'$(ChilliCreamBuildCacheEarlyImport)' == 'true' and Exists('{config}')" />
+                </Project>
+                """);
+        }
+
         output.WriteLine($"build-cache: installed for this user (plugin in {plugin}).");
         if (graphRoot is null)
         {
@@ -138,6 +160,11 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
         }
 
         var user = GetUserDirectory();
+        if (!OperatingSystem.IsWindows())
+        {
+            File.Delete(GetWorktreeImport());
+        }
+
         var plugins = Path.Combine(user, "plugin");
         if (Directory.Exists(plugins))
         {
@@ -236,6 +263,25 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
         }
     }
 
+    private static string GetWorktreeImport()
+        => Path.Combine(GetMSBuildProperty("MSBuildUserExtensionsPath"), "Current", "Imports",
+            "Microsoft.Common.props", "ImportBefore", "ChilliCream.Build.Cache.props");
+
+    private void ConfigureWorktrees(bool on, bool global)
+    {
+        if (on && OperatingSystem.IsWindows())
+        {
+            throw new ToolException("Relative worktree sharing requires Unix.");
+        }
+
+        if (on && !File.Exists(GetWorktreeImport()))
+        {
+            throw new ToolException("Run dotnet build-cache install before enabling worktree sharing.");
+        }
+
+        SetSwitch(SwitchFile.Worktrees, on, global);
+    }
+
     private void ShowStatus(string? project)
     {
         var user = GetUserDirectory();
@@ -268,6 +314,7 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
 
         output.WriteLine($"What a build of {project} gets:");
         output.WriteLine($"  cache enabled: {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheEnabled")}");
+        output.WriteLine($"  worktree sharing: {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheShareWorktrees")}");
         output.WriteLine($"  test compilation: {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheTestBuild")}");
         output.WriteLine($"  hard links:    {GetBuildValue(root, project, "-getProperty:CreateHardLinksForCopyLocalIfPossible")}");
         var plugins = GetBuildValue(root, project, "-getItem:ProjectCachePlugin")

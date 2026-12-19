@@ -24,7 +24,7 @@ different reference assemblies.
 | Input | Why the key can change |
 |---|---|
 | Plugin, MSBuild and runtime identifier | Changing the toolchain can change the output. |
-| Absolute checkout root | Debug information and generated files can embed paths. |
+| Absolute checkout root | Debug information and generated files can embed paths. Experimental worktree sharing uses the common Git directory instead. |
 | Project path and global properties | Different target frameworks can create several nodes for one project. |
 | Evaluated properties and items | Configuration, references and compiler options affect the result. The plugin filters invocation details and environment-derived properties. |
 | Files | The plugin considers files Git sees under the project, including untracked source, imported project files, evaluated file items, configuration files up to the root and `project.assets.json`. It treats SDK and NuGet package files as fixed by path. |
@@ -119,6 +119,7 @@ All settings are MSBuild properties (`-p:`, `Directory.Build.props` or environme
 
 | Property | Default | Meaning |
 |---|---|---|
+| `ChilliCreamBuildCacheShareWorktrees` | `false` | [Share entries across linked worktrees](developers.md#sharing-entries-across-linked-worktrees) for deterministic C# builds on Unix. Use `true` for a virtual root or `relative` with the CLI artifacts layout |
 | `ChilliCreamBuildCacheEnabled` | `true` | `false` turns the cache off |
 | `ChilliCreamBuildCacheTestBuild` | `true` | Cache compilation for standalone `dotnet test` when the cache is enabled |
 | `ChilliCreamBuildCacheMode` | `ReadWrite` | `ReadWrite`, `ReadOnly` (serve, never store), `WriteOnly` (store, never serve), `Verify` (rebuild and compare with stored entries) |

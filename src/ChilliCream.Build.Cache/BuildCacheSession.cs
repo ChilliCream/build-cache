@@ -77,6 +77,7 @@ internal sealed class BuildCacheSession
     private readonly ConcurrentDictionary<ProjectGraphNode, bool> _queried = new();
     private readonly Dictionary<ProjectGraphNode, long> _inputFloors = [];
     private readonly Dictionary<(string Name, string Hash), List<SourceTime>> _inputTimes = [];
+    private readonly ConcurrentDictionary<string, bool> _portableBlobs = new(StringComparer.Ordinal);
     private int _servedBeforeReference;
 
     private BuildCacheSession(
@@ -98,7 +99,14 @@ internal sealed class BuildCacheSession
         _hashes = hashes;
         _files = files;
         _store = new CacheStore(layout, settings.CloneFiles);
-        _ignoredOutputs = BuiltInIgnoredOutputPatterns.Concat(settings.IgnoredOutputPatterns).Select(pattern => new PathPattern(pattern)).ToArray();
+        var ignored = BuiltInIgnoredOutputPatterns.Concat(settings.IgnoredOutputPatterns);
+        if (keys.Values.Any(key => key.Shared))
+        {
+            // These SDK scratch files hash physical paths. Let MSBuild regenerate them locally.
+            ignored = ignored.Concat(["*.csproj.CoreCompileInputs.cache", "*.genruntimeconfig.cache", "*.assets.cache"]);
+        }
+
+        _ignoredOutputs = ignored.Select(pattern => new PathPattern(pattern)).ToArray();
         _verifyIgnoredOutputs = BuiltInVerifyIgnoredOutputPatterns.Concat(settings.VerifyIgnoredOutputPatterns).Select(pattern => new PathPattern(pattern)).ToArray();
 
         // The times restored outputs are measured against: per node the newest input file, and
@@ -196,10 +204,20 @@ internal sealed class BuildCacheSession
             InputFileCollector.GetOutputRoots(snapshots.Values),
             repository.GetHeadCommit(cancellationToken));
 
+        var sharedRoot = snapshots.Values.All(project => WorkTreePaths.CanShare(project, files.WorkTreeRoot))
+            ? repository.CommonDirectory
+            : null;
+        if (sharedRoot is null && snapshots.Values.Any(project =>
+            project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("true", StringComparison.OrdinalIgnoreCase)
+            || project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("relative", StringComparison.OrdinalIgnoreCase)))
+        {
+            logger.LogMessage(LogPrefix + "using checkout-specific keys. Sharing requires a deterministic C# graph with the expected PathMap on Unix.", MessageImportance.High);
+        }
+
         var keyGraph = new NodeKeyGraph<ProjectGraphNode>(
             snapshots,
             static node => node.ProjectReferences,
-            new NodeKeyBuilder(context, recordProperties: settings.Explain));
+            new NodeKeyBuilder(context, recordProperties: settings.Explain, sharedRoot));
         var keys = keyGraph.ComputeAll(Environment.ProcessorCount, cancellationToken);
 
         var missReasons = CompareWithLastBuild(new NodeStateStore(layout), keys, out var changed, out var added);
@@ -263,6 +281,7 @@ internal sealed class BuildCacheSession
             var missingBlob = entry is null || uncovered.Length > 0 ? null : _store.FindMissingBlob(entry);
             if (entry is not null && uncovered.Length == 0 && missingBlob is null)
             {
+                entry = WorkTreePaths.Rebase(entry, _files.WorkTreeRoot, _store);
                 var stopwatch = Stopwatch.StartNew();
                 var restored = OutputRestorer.Restore(CreateRestoreRequest(node!, snapshot!, entry), _store, _hashes);
                 _products[node!] = restored.Products;
@@ -451,6 +470,7 @@ internal sealed class BuildCacheSession
 
                 case OutputCollection.Success success when Settings.Mode == BuildCacheMode.Verify && _store.TryLoadEntry(pending.Key) is { } stored:
                     var (fresh, _) = OutputSnapshot.Create(success.Files, _files, _hashes, store: null);
+                    stored = WorkTreePaths.Rebase(stored, _files.WorkTreeRoot, _store);
                     var comparable = stored.TargetResults
                         .Where(result => pending.Targets.Contains(result.Name, StringComparer.OrdinalIgnoreCase))
                         .ToArray();
@@ -465,13 +485,22 @@ internal sealed class BuildCacheSession
 
                 case OutputCollection.Success success:
                     var (outputs, added) = OutputSnapshot.Create(success.Files, _files, _hashes, _store);
+                    if (key.Shared && WorkTreePaths.FindLocalOutput(outputs, _files.WorkTreeRoot, _store, _portableBlobs) is { } local)
+                    {
+                        Statistics.RecordUncacheable();
+                        Defer($"{label}: not stored, {local} contains a local checkout path.", MessageImportance.High);
+                        return;
+                    }
+
                     _products.AddOrUpdate(
                         node,
                         static (_, built) => NodeProducts.None with { Outputs = built },
                         static (_, existing, built) => existing with { Outputs = built },
                         GetOwnOutputs(snapshot, outputs));
                     var entry = Merge(
-                        _store.TryLoadEntry(pending.Key),
+                        _store.TryLoadEntry(pending.Key) is { } previous
+                            ? WorkTreePaths.Rebase(previous, _files.WorkTreeRoot, _store, resultsOnly: true)
+                            : null,
                         new CacheEntry(
                             CacheEntry.CurrentSchema,
                             pending.Key,
@@ -480,7 +509,10 @@ internal sealed class BuildCacheSession
                             pending.Targets,
                             DateTime.UtcNow,
                             outputs,
-                            targetResults));
+                            targetResults)
+                        {
+                            WorkTreeRoot = key.Shared ? _files.WorkTreeRoot : null
+                        });
                     _store.SaveEntry(entry);
                     Statistics.RecordStored(added);
                     Defer($"{label}: stored {outputs.Count} outputs ({added} new bytes).", MessageImportance.Normal);

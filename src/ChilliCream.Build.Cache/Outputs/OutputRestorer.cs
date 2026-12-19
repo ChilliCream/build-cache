@@ -71,7 +71,7 @@ internal static class OutputRestorer
             var linkable = request.AllowLinks && RestorePlanner.IsLinkable(file.Output.Path, file.IsIntermediate, allPaths);
             if (step.WriteContent)
             {
-                if (store.Materialize(file.Output.Hash, file.Output.Size, file.Destination, file.Output.Executable, step.TargetTicks, linkable))
+                if (Materialize(store, file, step.TargetTicks, linkable))
                 {
                     linkedFiles++;
                 }
@@ -93,7 +93,7 @@ internal static class OutputRestorer
                 {
                     File.SetLastWriteTimeUtc(file.Destination, new DateTime(step.TargetTicks, DateTimeKind.Utc));
                 }
-                else if (store.Materialize(file.Output.Hash, file.Output.Size, file.Destination, file.Output.Executable, step.TargetTicks, linkable))
+                else if (Materialize(store, file, step.TargetTicks, linkable))
                 {
                     linkedFiles++;
                 }
@@ -147,6 +147,24 @@ internal static class OutputRestorer
             deleted,
             plan.Restamped,
             new NodeProducts(referenceTicks != 0 ? referenceTicks : targetTicks, targetTicks, products));
+    }
+
+    private static bool Materialize(CacheStore store, RestoreCandidate file, long ticks, bool linkable)
+    {
+        if (file.Output.LocalContent is not { } content)
+        {
+            return store.Materialize(file.Output.Hash, file.Output.Size, file.Destination, file.Output.Executable, ticks, linkable);
+        }
+
+        var temp = AtomicFile.CreateTempPath(Path.GetDirectoryName(file.Destination)!, file.Destination);
+        File.WriteAllBytes(temp, content);
+        AtomicFile.MoveReplacing(temp, file.Destination);
+        if (ticks != 0)
+        {
+            File.SetLastWriteTimeUtc(file.Destination, new DateTime(ticks, DateTimeKind.Utc));
+        }
+
+        return false;
     }
 
     private static bool HasPermission(string path, bool executable)

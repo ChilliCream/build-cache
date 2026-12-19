@@ -28,12 +28,82 @@ assume a populated store and the same SDK, paths and configuration.
 | Edit the library | Its key changes and the change propagates to projects that reference it. |
 | Undo that edit | Earlier entries can be restored if their keys match and they have not been evicted. |
 | Commit without changing inputs | Local builds can reuse entries when the project does not query the commit. |
-| Start a new worktree | The first build at a new absolute path starts cold. Later builds there can hit. |
+| Start a new worktree | By default the first build at a new absolute path starts cold. Later builds there can hit. |
 
 A useful pattern for parallel agents is to keep each agent in a stable, independent
 worktree through several edits. A pool of reusable worktree paths can help between tasks
 if you clean each checkout safely. Different worktrees share the store and its disk budget.
 A shared store does not make a path-dependent build portable.
+
+## Sharing entries across linked worktrees
+
+This experimental option requires a build of the plugin containing this feature.
+The published 0.1.0 package ignores it. Use it for deterministic C# projects on Unix
+when every worktree belongs to the same trusted clone and the build produces
+relocatable outputs. Keep one independent checkout per agent.
+
+### Relative paths for test runners
+
+Install the matching CLI and plugin for your user. Choose a graph root containing
+your checkouts. Then, from one checkout, enable sharing for its entire clone.
+
+```sh
+dotnet build-cache install --graph-root ~/code
+dotnet build-cache worktrees on
+dotnet build
+dotnet test --no-build
+```
+
+Use `dotnet build-cache worktrees on --global` to make sharing the default for
+eligible local Git projects. This applies even outside the graph root, which
+only determines where the CLI writes the graph switch. Use
+`dotnet build-cache worktrees off` to opt out a single clone, or
+`dotnet build-cache worktrees off --global` to switch the user default off.
+Clone settings take precedence. Switching layouts leaves existing files on
+disk. Clean stale outputs when switching and ignore `artifacts/` in Git.
+
+The Unix installer adds an early MSBuild import under
+`$(MSBuildUserExtensionsPath)/Current/Imports/Microsoft.Common.props/ImportBefore`.
+When sharing is enabled it sets `BaseOutputPath` per checkout, leaving the SDK's
+project-local `obj/` in place for restore and test discovery. The worktree
+switch only changes cache configuration. It leaves response files and shell
+profiles alone. If you tried the earlier experimental response-file setup,
+remove its generated worktree block before switching.
+
+Use this layout for projects with unique names, standard SDK output paths and
+test hosts that start in the assembly output folder. Each checkout has its
+own `artifacts/<project>/<configuration>/<framework>/`. From
+`artifacts/Tests/Debug/net10.0/`, the compiler's relative path
+`../../../../src/Tests/Probe.cs` points back to the current checkout. You can
+launch tests from the solution or project folder with a compatible runner.
+Verify your runner and debugger before relying on source-relative fixtures.
+Avoid this mode for duplicate project names, custom layouts or applications
+that resolve source paths from a different working directory.
+
+### Fixed virtual source paths
+
+For builds that do not need physical source paths, keep the existing output layout
+and run `dotnet build -p:ChilliCreamBuildCacheShareWorktrees=true` in each checkout.
+This maps the compiler source root to `/_/repo`, including debugger paths and
+`CallerFilePath`. Reading files under that virtual path can fail even on a cold build.
+
+### Check the results
+
+Build the same commit in two linked worktrees. Check the second summary for hits,
+then edit the application and check that unchanged libraries still hit. Run
+`dotnet build -p:ChilliCreamBuildCacheMode=Verify` with the same sharing settings in a
+fresh checkout and run your tests too. Comparing outputs cannot establish that
+a mapped path works at runtime.
+
+An incompatible `PathMap`, Windows, or a graph with non-C# or nondeterministic
+projects keeps keys specific to the checkout. A key fallback does not undo
+compiler mapping. Other key inputs still apply, including source revision when enabled.
+
+On a hit the plugin relocates MSBuild results, SDK file lists, generated editorconfig
+files and coverage source-root maps. The SDK regenerates path-dependent scratch
+caches on the next ordinary build. On misses the plugin scans other outputs for
+physical checkout paths in UTF-8 and UTF-16LE and skips matching entries. This
+adds I/O and cannot detect every custom encoding or input outside the checkout.
 
 ## Test the result of an edit
 
@@ -114,7 +184,7 @@ Add `/artifacts/build-cache/` and `/Directory.Build.rsp` to its `.gitignore`. Th
 `dotnet build-cache install --repository` from the repository root. The tool copies the
 plugin into `artifacts/build-cache/plugin/<content hash>/`, writes the imported targets
 file, and enables graph builds in `Directory.Build.rsp`. Run the command in each worktree.
-Worktrees share storage. Their absolute paths differ, so each worktree populates its own entries.
+By default worktrees share storage and each worktree populates its own entries.
 
 Run the install command again after updating the tool. A changed plugin gets a new path so
 a running MSBuild server loads the new assembly. Use `dotnet build-cache uninstall --repository`
@@ -131,7 +201,8 @@ of the current user:
 2. one small file in each of MSBuild's two per-user import folders
    (`$(MSBuildUserExtensionsPath)/Current/Microsoft.Common.targets/ImportAfter` and
    `.../Microsoft.Common.CrossTargeting.targets/ImportAfter`) imports it into every project;
-3. `--graph-root` writes `-graph` into a `Directory.Build.rsp` in that folder, which MSBuild also
+3. On Unix a user-level `ImportBefore` file reads the worktree settings.
+4. `--graph-root` writes `-graph` into a `Directory.Build.rsp` in that folder, which MSBuild also
    finds from the repositories below it.
 
 No file of any repository changes. A repository that has the plugin itself (a package reference
@@ -146,16 +217,17 @@ root, `dotnet build-cache enable` writes that file into the repository root and 
 
 ## Configuration: per user and per clone
 
-Three switches can be set for the user and overridden for one clone, in either direction:
+Each clone can override the user defaults for these switches.
 
 ```text
 dotnet build-cache enable|disable [--global]      # the cache
 dotnet build-cache tests on|off [--global]        # cache compilation for dotnet test
 dotnet build-cache hardlinks on|off [--global]    # hard links instead of copies in bin/
+dotnet build-cache worktrees on|off [--global]    # experimental relative paths on Unix
 dotnet build-cache status                         # what applies here, and where it comes from
 ```
 
-They are stored as lines (`cache=on|off`, `tests=on|off`, `hardlinks=on|off`) in two text files:
+They are stored as lines (`cache=on|off`, `tests=on|off`, `hardlinks=on|off`, `worktrees=on|off`) in two text files:
 
 | File | Applies to |
 |---|---|

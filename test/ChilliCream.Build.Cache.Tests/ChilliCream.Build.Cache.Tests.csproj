@@ -30,6 +30,7 @@
   <ItemGroup>
     <!-- End-to-end tests copy the plugin targets into each temporary workspace. -->
     <None Include="..\..\src\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.targets" Link="EndToEnd\ChilliCream.Build.Cache.targets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.Configuration.xml" Link="EndToEnd\ChilliCream.Build.Cache.Configuration.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.UserLevel.targets" Link="EndToEnd\ChilliCream.Build.Cache.UserLevel.targets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
