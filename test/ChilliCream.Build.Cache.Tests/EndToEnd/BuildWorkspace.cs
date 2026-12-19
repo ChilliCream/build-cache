@@ -414,7 +414,8 @@ internal sealed partial class BuildWorkspace : IDisposable
             startInfo.ArgumentList.Add(argument);
         }
 
-        if (arguments[0] is "build" or "pack" or "test" or "msbuild")
+        // MTP forwards MSBuild-only switches such as -nodeReuse to the test executable.
+        if (arguments[0] is "build" or "pack" or "msbuild")
         {
             startInfo.ArgumentList.Add("-nologo");
             startInfo.ArgumentList.Add("-tl:off");

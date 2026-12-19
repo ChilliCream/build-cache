@@ -49,6 +49,30 @@ To see why an edit invalidated a project, use
 Look for a changed file in the library followed by dependency changes in its consumers.
 See [how cache keys work](reference.md#the-cache-key).
 
+### Experimental compilation caching for standalone dotnet test
+
+With this prototype installed, add the following property to an existing
+`PropertyGroup` in `Directory.Build.props` to opt in.
+
+```xml
+<ChilliCreamBuildCacheTestBuild>true</ChilliCreamBuildCacheTestBuild>
+```
+
+Run `dotnet test` twice with the same project or solution and configuration.
+The first run can populate the cache. On the second run the plugin can restore
+the test assembly and its project dependencies. The runner still discovers and
+executes tests on every invocation. Use `-v:n` to see the inner build summary.
+The outer test request may also print a separate summary with zero hits.
+`--no-build` continues to require existing binaries.
+
+This option works independently of worktree sharing. The prototype uses a
+single-node graph per test project and serializes those builds in a checkout to
+protect shared dependencies. Large solutions and cold builds may be slower.
+Different build properties or switching between project and solution invocations
+can produce separate entries. The prototype targets single-framework SDK projects
+and relies on the SDK's internal `_MTPBuild` target for Microsoft.Testing.Platform.
+Leave the option off for custom test targets or multi-targeted builds.
+
 ## When a tool edits build outputs
 
 Assemblies in `bin/` may share a writable file with other projects. Configure post-processing

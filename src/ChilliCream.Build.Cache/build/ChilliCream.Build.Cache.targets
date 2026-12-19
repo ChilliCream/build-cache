@@ -154,4 +154,42 @@
     <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' != 'true'">repository</ChilliCreamBuildCacheRegisteredBy>
     <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' == 'true' and '$(ChilliCreamBuildCacheRegister)' == 'true'">user</ChilliCreamBuildCacheRegisteredBy>
   </PropertyGroup>
+
+  <!-- Only the inner Build request can be cached. Keep the runner in the original
+       invocation so it always sees the caller's filters, loggers and exit status. -->
+  <UsingTask TaskName="ChilliCream.Build.Cache.BuildTestProject"
+             AssemblyFile="$(ChilliCreamBuildCacheSelectedAssembly)"
+             Condition="'$(ChilliCreamBuildCacheRegister)' == 'true'" />
+
+  <Target Name="_ChilliCreamBuildForVSTest" BeforeTargets="VSTest"
+          Condition="'$(ChilliCreamBuildCacheTestBuild)' == 'true' and '$(ChilliCreamBuildCacheRegister)' == 'true'
+                     and '$(BuildingInsideVisualStudio)' != 'true' and '$(DesignTimeBuild)' != 'true'
+                     and '$(IsTestProject)' == 'true' and '$(VSTestNoBuild)' != 'true' and '$(TargetFramework)' != ''">
+    <ChilliCream.Build.Cache.BuildTestProject ProjectPath="$(MSBuildProjectFullPath)"
+                                           GitDirectory="$(ChilliCreamBuildCacheGitDirectory)"
+                                           SolutionPath="$(SolutionPath)" />
+    <PropertyGroup>
+      <VSTestNoBuild>true</VSTestNoBuild>
+    </PropertyGroup>
+  </Target>
+
+  <!-- The SDK's _MTPBuild calls MSBuild only for IsTestingPlatformApplication.
+       Suppress that redundant invocation only after a successful graph build. -->
+  <Target Name="_ChilliCreamBuildForMTP" BeforeTargets="_MTPBuild"
+          Condition="'$(ChilliCreamBuildCacheTestBuild)' == 'true' and '$(ChilliCreamBuildCacheRegister)' == 'true'
+                     and '$(BuildingInsideVisualStudio)' != 'true' and '$(DesignTimeBuild)' != 'true'
+                     and '$(IsTestingPlatformApplication)' == 'true' and '$(TargetFramework)' != ''">
+    <ChilliCream.Build.Cache.BuildTestProject ProjectPath="$(MSBuildProjectFullPath)"
+                                           GitDirectory="$(ChilliCreamBuildCacheGitDirectory)"
+                                           SolutionPath="$(SolutionPath)" />
+    <PropertyGroup>
+      <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+      <_ChilliCreamRestoreMTP>true</_ChilliCreamRestoreMTP>
+    </PropertyGroup>
+  </Target>
+  <Target Name="_ChilliCreamRestoreMTP" AfterTargets="_MTPBuild" Condition="'$(_ChilliCreamRestoreMTP)' == 'true'">
+    <PropertyGroup>
+      <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+    </PropertyGroup>
+  </Target>
 </Project>
