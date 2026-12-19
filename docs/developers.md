@@ -44,34 +44,41 @@ relocatable outputs. Keep one independent checkout per agent.
 
 ### Relative paths for test runners
 
-Use this option when tests resolve source-relative fixtures through `CallerFilePath`
-and the test host starts in the assembly output directory. Install the matching CLI
-and plugin first. In each linked worktree, start with clean outputs and run
+Install the matching CLI and plugin for your user. Choose a graph root containing
+your checkouts. Then, from one checkout, enable sharing for its entire clone.
 
 ```sh
+dotnet build-cache install --graph-root ~/code
 dotnet build-cache worktrees on
 dotnet build
 dotnet test --no-build
 ```
 
-The command edits the root `Directory.Build.rsp`. It enables graph builds, sets
-`ArtifactsPath` for restore and build, and selects `ChilliCreamBuildCacheShareWorktrees=relative`.
-The plugin sets the compiler path map for the standard SDK layout. Each worktree
-gets its own `artifacts/bin/<project>/<pivot>/` and `artifacts/obj/<project>/<pivot>/`.
-Keep project output names unique and ignore these generated directories in Git.
-Review the response file diff if the file is tracked. A nearer response file
-can hide these options, and IDE builds may ignore response files.
+Use `dotnet build-cache worktrees on --global` to make sharing the default for
+eligible local Git projects. This applies even outside the graph root, which
+only determines where the CLI writes the graph switch. Use
+`dotnet build-cache worktrees off` to opt out a single clone, or
+`dotnet build-cache worktrees off --global` to switch the user default off.
+Clone settings take precedence. Switching layouts leaves existing files on
+disk. Clean stale outputs when switching and ignore `artifacts/` in Git.
 
-From `artifacts/bin/Tests/debug/`, the mapped path `../../../../src/Tests/Probe.cs`
-points back into the current checkout. Running from another directory can resolve
-it incorrectly. Check the actual runner and debugger before enabling this in a team.
-Avoid this mode for repositories with custom output layouts. The response file
-sets a global artifacts path that takes precedence over project defaults.
+The Unix installer adds an early MSBuild import under
+`$(MSBuildUserExtensionsPath)/Current/Imports/Microsoft.Common.props/ImportBefore`.
+When sharing is enabled it sets `BaseOutputPath` per checkout, leaving the SDK's
+project-local `obj/` in place for restore and test discovery. The worktree
+switch only changes cache configuration. It leaves response files and shell
+profiles alone. If you tried the earlier experimental response-file setup,
+remove its generated worktree block before switching.
 
-Run `dotnet build-cache worktrees off` to remove the generated response file
-block. This leaves the cache and any generated outputs on disk. Clean stale
-outputs before switching layouts. Disabling cache lookups alone leaves the
-response file settings in place.
+Use this layout for projects with unique names, standard SDK output paths and
+test hosts that start in the assembly output folder. Each checkout has its
+own `artifacts/<project>/<configuration>/<framework>/`. From
+`artifacts/Tests/Debug/net10.0/`, the compiler's relative path
+`../../../../src/Tests/Probe.cs` points back to the current checkout. You can
+launch tests from the solution or project folder with a compatible runner.
+Verify your runner and debugger before relying on source-relative fixtures.
+Avoid this mode for duplicate project names, custom layouts or applications
+that resolve source paths from a different working directory.
 
 ### Fixed virtual source paths
 
@@ -150,7 +157,8 @@ of the current user:
 2. one small file in each of MSBuild's two per-user import folders
    (`$(MSBuildUserExtensionsPath)/Current/Microsoft.Common.targets/ImportAfter` and
    `.../Microsoft.Common.CrossTargeting.targets/ImportAfter`) imports it into every project;
-3. `--graph-root` writes `-graph` into a `Directory.Build.rsp` in that folder, which MSBuild also
+3. On Unix a user-level `ImportBefore` file reads the worktree settings.
+4. `--graph-root` writes `-graph` into a `Directory.Build.rsp` in that folder, which MSBuild also
    finds from the repositories below it.
 
 No file of any repository changes. A repository that has the plugin itself (a package reference
@@ -165,15 +173,16 @@ root, `dotnet build-cache enable` writes that file into the repository root and 
 
 ## Configuration: per user and per clone
 
-Two switches can be set for the user and overridden for one clone, in either direction:
+Each clone can override the user defaults for these switches.
 
 ```text
 dotnet build-cache enable|disable [--global]      # the cache
 dotnet build-cache hardlinks on|off [--global]    # hard links instead of copies in bin/
+dotnet build-cache worktrees on|off [--global]    # experimental relative paths on Unix
 dotnet build-cache status                         # what applies here, and where it comes from
 ```
 
-They are stored as lines (`cache=on|off`, `hardlinks=on|off`) in two text files:
+They are stored as lines (`cache=on|off`, `hardlinks=on|off`, `worktrees=on|off`) in two text files:
 
 | File | Applies to |
 |---|---|

@@ -116,7 +116,7 @@ linked worktrees](docs/developers.md#sharing-entries-across-linked-worktrees).
 
 | Task | Command |
 |---|---|
-| Enable or remove the experimental relative layout in this checkout (Unix) | `dotnet build-cache worktrees on` or `dotnet build-cache worktrees off` |
+| Set the experimental relative layout for this clone or user (Unix) | `dotnet build-cache worktrees on\|off [--global]` |
 | See effective settings | `dotnet build-cache status` |
 | Disable for this clone and its worktrees | `dotnet build-cache disable` |
 | Disable for your user | `dotnet build-cache disable --global` |

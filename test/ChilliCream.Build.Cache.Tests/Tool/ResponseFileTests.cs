@@ -44,30 +44,4 @@ public class ResponseFileTests
         Assert.Equal(["-nologo", "-graph"], File.ReadAllLines(file));
         Assert.False(ResponseFile.HoldsOnlyGraph(file));
     }
-
-    [Theory]
-    [InlineData("-graph")]
-    [InlineData("-nologo\r\n")]
-    public void ConfigureWorktrees_Should_PreserveExistingOptions_When_Toggled(string original)
-    {
-        using var directory = new TestDirectory();
-        var file = directory.Write("Directory.Build.rsp", original);
-        ResponseFile.ConfigureWorktrees(file, true);
-        var enabled = File.ReadAllText(file);
-        ResponseFile.ConfigureWorktrees(file, true);
-        Assert.Equal(enabled, File.ReadAllText(file));
-        Assert.True(ResponseFile.EnablesGraph(file));
-        Assert.Contains("%MSBuildThisFileDirectory%artifacts", enabled);
-        ResponseFile.ConfigureWorktrees(file, false);
-        Assert.Equal(original, File.ReadAllText(file));
-    }
-
-    [Fact]
-    public void ConfigureWorktrees_Should_RejectConflictingSettings()
-    {
-        using var directory = new TestDirectory();
-        var file = directory.Write("Directory.Build.rsp", "-p:ArtifactsPath=/custom");
-        Assert.Throws<ToolException>(() => ResponseFile.ConfigureWorktrees(file, true));
-        Assert.Equal("-p:ArtifactsPath=/custom", File.ReadAllText(file));
-    }
 }

@@ -15,58 +15,8 @@
     item at the end).
   -->
 
-  <!--
-    Personal configuration: two small text files with the lines "cache=on|off" and
-    "hardlinks=on|off". The user file applies to every repository, the repository file (inside the
-    git directory, so it is never committed and all worktrees share it) overrides it for one clone.
-    They are read as text, not imported: an imported file is an input of every compilation, so
-    changing one would make every project look out of date.
-  -->
-  <PropertyGroup>
-    <!-- MSBuild's LocalAppData is the per-user data folder (on Linux ~/.local/share), with its own
-         fallback when that folder does not exist. -->
-    <ChilliCreamBuildCacheUserDirectory Condition="'$(ChilliCreamBuildCacheUserDirectory)' == '' and '$(LocalAppData)' != ''">$([System.IO.Path]::Combine('$(LocalAppData)', 'ChilliCream.Build.Cache'))</ChilliCreamBuildCacheUserDirectory>
-    <ChilliCreamBuildCacheUserConfig />
-    <ChilliCreamBuildCacheUserConfig Condition="'$(ChilliCreamBuildCacheUserDirectory)' != ''">$([System.IO.Path]::Combine('$(ChilliCreamBuildCacheUserDirectory)', 'config'))</ChilliCreamBuildCacheUserConfig>
-
-    <!-- The nearest .git above the project: a directory in a clone, a file in a worktree. -->
-    <ChilliCreamBuildCacheGitDirectoryParent>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</ChilliCreamBuildCacheGitDirectoryParent>
-    <ChilliCreamBuildCacheGitFileParent>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git'))</ChilliCreamBuildCacheGitFileParent>
-    <ChilliCreamBuildCacheIsWorktree>false</ChilliCreamBuildCacheIsWorktree>
-    <ChilliCreamBuildCacheIsWorktree Condition="'$(ChilliCreamBuildCacheGitFileParent)' != '' and ('$(ChilliCreamBuildCacheGitDirectoryParent)' == '' or $(ChilliCreamBuildCacheGitFileParent.Length) &gt; $(ChilliCreamBuildCacheGitDirectoryParent.Length))">true</ChilliCreamBuildCacheIsWorktree>
-    <ChilliCreamBuildCacheGitDirectory />
-    <ChilliCreamBuildCacheGitDirectory Condition="'$(ChilliCreamBuildCacheIsWorktree)' != 'true' and '$(ChilliCreamBuildCacheGitDirectoryParent)' != ''">$([System.IO.Path]::Combine('$(ChilliCreamBuildCacheGitDirectoryParent)', '.git'))</ChilliCreamBuildCacheGitDirectory>
-  </PropertyGroup>
-
-  <!-- A worktree's .git file names its own git directory, whose commondir file names the clone's. -->
-  <PropertyGroup Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">
-    <ChilliCreamBuildCacheGitFileText>$([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheGitFileParent)/.git').Trim())</ChilliCreamBuildCacheGitFileText>
-    <ChilliCreamBuildCacheWorktreeGitDirectory />
-    <ChilliCreamBuildCacheWorktreeGitDirectory Condition="$(ChilliCreamBuildCacheGitFileText.StartsWith('gitdir:'))">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(ChilliCreamBuildCacheGitFileParent)', $(ChilliCreamBuildCacheGitFileText.Substring(7).Trim())))))</ChilliCreamBuildCacheWorktreeGitDirectory>
-    <ChilliCreamBuildCacheGitDirectory Condition="'$(ChilliCreamBuildCacheWorktreeGitDirectory)' != '' and Exists('$(ChilliCreamBuildCacheWorktreeGitDirectory)/commondir')">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(ChilliCreamBuildCacheWorktreeGitDirectory)', $([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheWorktreeGitDirectory)/commondir').Trim())))))</ChilliCreamBuildCacheGitDirectory>
-    <ChilliCreamBuildCacheGitDirectory Condition="'$(ChilliCreamBuildCacheGitDirectory)' == ''">$(ChilliCreamBuildCacheWorktreeGitDirectory)</ChilliCreamBuildCacheGitDirectory>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <ChilliCreamBuildCacheRepositoryConfig />
-    <ChilliCreamBuildCacheRepositoryConfig Condition="'$(ChilliCreamBuildCacheGitDirectory)' != ''">$([System.IO.Path]::Combine('$(ChilliCreamBuildCacheGitDirectory)', 'chillicream-build-cache', 'config'))</ChilliCreamBuildCacheRepositoryConfig>
-    <ChilliCreamBuildCacheUserConfigText />
-    <ChilliCreamBuildCacheUserConfigText Condition="'$(ChilliCreamBuildCacheUserConfig)' != '' and Exists('$(ChilliCreamBuildCacheUserConfig)')">$([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheUserConfig)').Replace(' ', '').ToLowerInvariant())</ChilliCreamBuildCacheUserConfigText>
-    <ChilliCreamBuildCacheRepositoryConfigText />
-    <ChilliCreamBuildCacheRepositoryConfigText Condition="'$(ChilliCreamBuildCacheRepositoryConfig)' != '' and Exists('$(ChilliCreamBuildCacheRepositoryConfig)')">$([System.IO.File]::ReadAllText('$(ChilliCreamBuildCacheRepositoryConfig)').Replace(' ', '').ToLowerInvariant())</ChilliCreamBuildCacheRepositoryConfigText>
-
-    <!-- The repository file wins over the user file. -->
-    <ChilliCreamBuildCacheConfiguredCache />
-    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('cache=on'))">on</ChilliCreamBuildCacheConfiguredCache>
-    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
-    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=on'))">on</ChilliCreamBuildCacheConfiguredCache>
-    <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
-    <ChilliCreamBuildCacheConfiguredHardLinks />
-    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=on'))">on</ChilliCreamBuildCacheConfiguredHardLinks>
-    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=off'))">off</ChilliCreamBuildCacheConfiguredHardLinks>
-    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('hardlinks=on'))">on</ChilliCreamBuildCacheConfiguredHardLinks>
-    <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('hardlinks=off'))">off</ChilliCreamBuildCacheConfiguredHardLinks>
-  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)ChilliCream.Build.Cache.Configuration.xml"
+          Condition="'$(ChilliCreamBuildCacheConfigurationLoaded)' != 'true'" />
 
   <!--
     ChilliCreamBuildCacheEnabled set on the command line, in the environment or in a project file
@@ -98,11 +48,12 @@
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
 
-  <!-- Relative paths assume the test host starts in artifacts/bin/project/pivot. -->
-  <PropertyGroup Condition="'$(ChilliCreamBuildCacheShareWorktrees)' == 'relative' and '$(PathMap)' == '' and '$(ChilliCreamBuildCacheInert)' != 'true' and '$(OS)' != 'Windows_NT' and '$(UseArtifactsOutput)' == 'true' and '$(DeterministicSourcePaths)' != 'true'">
-    <ChilliCreamBuildCacheCheckout>$(ChilliCreamBuildCacheGitDirectoryParent)</ChilliCreamBuildCacheCheckout>
-    <ChilliCreamBuildCacheCheckout Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">$(ChilliCreamBuildCacheGitFileParent)</ChilliCreamBuildCacheCheckout>
-    <PathMap Condition="'$(ChilliCreamBuildCacheCheckout)' != '' and '$(ArtifactsPath)' == '$(ChilliCreamBuildCacheCheckout)/artifacts' and '$(OutputPath)' == '$(ArtifactsPath)/bin/$(ArtifactsProjectName)/$(ArtifactsPivots)/' and ('$(OutDir)' == '' or '$(OutDir)' == '$(OutputPath)')">$(ChilliCreamBuildCacheCheckout)/=../../../../</PathMap>
+  <!-- Only map paths when the final SDK output is four levels below the checkout. -->
+  <PropertyGroup Condition="'$(ChilliCreamBuildCacheShareWorktrees)' == 'relative' and '$(PathMap)' == ''
+                            and '$(ChilliCreamBuildCacheInert)' != 'true' and '$(OS)' != 'Windows_NT'
+                            and '$(DeterministicSourcePaths)' != 'true' and '$(ChilliCreamBuildCacheCheckout)' != ''">
+    <PathMap Condition="'$(OutputPath)' == '$(ChilliCreamBuildCacheCheckout)/artifacts/$(MSBuildProjectName)/$(Configuration)/$(TargetFramework)/'
+                        and ('$(OutDir)' == '' or '$(OutDir)' == '$(OutputPath)')">$(ChilliCreamBuildCacheCheckout)/=../../../../</PathMap>
   </PropertyGroup>
 
   <!-- A single compiler source root across worktrees. Respect project-defined mappings. -->

@@ -31,6 +31,32 @@ public class BuildCacheToolEndToEndTests
     }
 
     [Fact]
+    public void Worktrees_Should_RespectCloneOverrideAndRestoreDefaultLayout_When_Disabled()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The relative layout requires Unix.");
+        using var workspace = BuildWorkspace.Create();
+        workspace.RemoveRepositoryPlugin();
+        var response = workspace.GetPath("Directory.Build.rsp");
+        var original = File.ReadAllText(response);
+        var install = workspace.RunTool("install");
+        Assert.True(install.ExitCode == 0, install.Output);
+        var enable = workspace.RunTool("worktrees", "on", "--global");
+        Assert.True(enable.ExitCode == 0, enable.Output);
+        var shared = workspace.Build();
+        Assert.True(shared.ExitCode == 0, shared.Output);
+        Assert.True(File.Exists(workspace.GetPath("artifacts/App/Debug/net10.0/App.dll")));
+        Assert.True(File.Exists(workspace.GetPath("App/obj/project.assets.json")));
+        Assert.False(File.Exists(workspace.GetPath("App/bin/Debug/net10.0/App.dll")));
+
+        var disable = workspace.RunTool("worktrees", "off");
+        Assert.True(disable.ExitCode == 0, disable.Output);
+        var standard = workspace.Build();
+        Assert.True(standard.ExitCode == 0, standard.Output);
+        Assert.Equal("1", workspace.RunApp());
+        Assert.Equal(original, File.ReadAllText(response));
+    }
+
+    [Fact]
     public void Switches_Should_OverrideEachOther_When_SetForUserAndForClone()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The per-user import folder cannot be redirected on Windows.");

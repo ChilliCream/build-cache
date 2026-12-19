@@ -482,6 +482,8 @@ public class BuildCacheEndToEndTests
               </Target>
             </Project>
             """, StringComparison.Ordinal));
+        var install = workspace.RunTool("install");
+        Assert.True(install.ExitCode == 0, install.Output);
         var setup = workspace.RunTool("worktrees", "on");
         Assert.True(setup.ExitCode == 0, setup.Output);
         TestSupport.GitCommand.Run(workspace.Root, "commit", "--quiet", "-am", "relative paths");
@@ -497,7 +499,7 @@ public class BuildCacheEndToEndTests
             var restored = workspace.BuildIn(worktree);
             restored.AssertCounts(hits: 2, misses: 0);
             restored.AssertCompilerRuns(0);
-            var coverage = Path.Combine(worktree, "artifacts/bin/App/debug/.msCoverageSourceRootsMapping_App");
+            var coverage = Path.Combine(worktree, "artifacts/App/Debug/net10.0/.msCoverageSourceRootsMapping_App");
             var bytes = File.ReadAllBytes(coverage);
             Assert.True(bytes.AsSpan().StartsWith(System.Text.Encoding.Unicode.Preamble));
             Assert.Contains(worktree + "/App/App.csproj", File.ReadAllText(coverage));

@@ -22,6 +22,7 @@
       ReferenceOutputAssembly="false"
       OutputItemType="BuildCachePluginAssembly" />
     <None Include="..\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.targets" Link="plugin\ChilliCream.Build.Cache.targets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.Configuration.xml" Link="plugin\ChilliCream.Build.Cache.Configuration.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\ChilliCream.Build.Cache\build\ChilliCream.Build.Cache.UserLevel.targets" Link="plugin\ChilliCream.Build.Cache.UserLevel.targets" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>

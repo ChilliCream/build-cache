@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace ChilliCream.Build.Cache.Tool;
 
 /// <summary>
-/// The plugin files this tool carries: the plugin assembly and its two targets files.
+/// The plugin files this tool carries: the plugin assembly and its MSBuild imports.
 /// </summary>
 internal static class PluginPayload
 {
@@ -11,7 +11,10 @@ internal static class PluginPayload
     public const string TargetsFileName = "ChilliCream.Build.Cache.targets";
     public const string UserLevelTargetsFileName = "ChilliCream.Build.Cache.UserLevel.targets";
 
-    private static readonly string[] s_fileNames = [AssemblyFileName, TargetsFileName, UserLevelTargetsFileName];
+    public const string ConfigurationFileName = "ChilliCream.Build.Cache.Configuration.xml";
+
+    private static readonly string[] s_fileNames =
+        [AssemblyFileName, TargetsFileName, UserLevelTargetsFileName, ConfigurationFileName];
 
     /// <summary>
     /// Copies the plugin into a subfolder of <paramref name="pluginsDirectory"/> named after the

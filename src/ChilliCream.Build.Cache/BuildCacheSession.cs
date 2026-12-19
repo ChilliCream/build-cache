@@ -208,7 +208,8 @@ internal sealed class BuildCacheSession
             ? repository.CommonDirectory
             : null;
         if (sharedRoot is null && snapshots.Values.Any(project =>
-            project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("true", StringComparison.OrdinalIgnoreCase)))
+            project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("true", StringComparison.OrdinalIgnoreCase)
+            || project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("relative", StringComparison.OrdinalIgnoreCase)))
         {
             logger.LogMessage(LogPrefix + "using checkout-specific keys. Sharing requires a deterministic C# graph with the expected PathMap on Unix.", MessageImportance.High);
         }

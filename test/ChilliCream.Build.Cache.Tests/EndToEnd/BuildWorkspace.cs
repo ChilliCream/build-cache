@@ -183,6 +183,7 @@ internal sealed partial class BuildWorkspace : IDisposable
         var target = Directory.CreateDirectory(Path.Combine(Root, folder)).FullName;
         File.Copy(Path.Combine(AppContext.BaseDirectory, "ChilliCream.Build.Cache.dll"), Path.Combine(target, "ChilliCream.Build.Cache.dll"), overwrite: true);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "EndToEnd", "ChilliCream.Build.Cache.targets"), Path.Combine(target, "ChilliCream.Build.Cache.targets"), overwrite: true);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "EndToEnd", "ChilliCream.Build.Cache.Configuration.xml"), Path.Combine(target, "ChilliCream.Build.Cache.Configuration.xml"), overwrite: true);
         Write(
             "Directory.Build.targets",
             $"""
@@ -235,7 +236,7 @@ internal sealed partial class BuildWorkspace : IDisposable
     {
         var plugin = Directory.CreateDirectory(Path.Combine(UserDirectory, "plugin", "test")).FullName;
         File.Copy(Path.Combine(AppContext.BaseDirectory, "ChilliCream.Build.Cache.dll"), Path.Combine(plugin, "ChilliCream.Build.Cache.dll"), overwrite: true);
-        foreach (var name in new[] { "ChilliCream.Build.Cache.targets", "ChilliCream.Build.Cache.UserLevel.targets" })
+        foreach (var name in new[] { "ChilliCream.Build.Cache.targets", "ChilliCream.Build.Cache.UserLevel.targets", "ChilliCream.Build.Cache.Configuration.xml" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "EndToEnd", name), Path.Combine(plugin, name), overwrite: true);
         }
@@ -343,7 +344,7 @@ internal sealed partial class BuildWorkspace : IDisposable
         => Dotnet(Root, useServer: false, _environment, [Path.Combine(AppContext.BaseDirectory, "ChilliCream.Build.Cache.Tool.dll"), .. arguments]);
 
     public BuildOutcome RunFromArtifactDirectory(string worktree)
-        => Dotnet(Path.Combine(worktree, "artifacts", "bin", "App", "debug"), useServer: false, _environment, ["App.dll"]);
+        => Dotnet(Path.Combine(worktree, "artifacts", "App", "Debug", "net10.0"), useServer: false, _environment, ["App.dll"]);
 
     /// <summary>
     /// Runs the built <c>App</c> and returns what it printed.

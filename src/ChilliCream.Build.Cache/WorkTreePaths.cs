@@ -37,26 +37,28 @@ internal static class WorkTreePaths
     // Restrict collection and pruning to the two SDK-owned directories for this project.
     public static bool HasArtifactLayout(ProjectSnapshot project, string root)
     {
-        var name = project.GetProperty("ArtifactsProjectName");
-        var pivot = project.GetProperty("ArtifactsPivots");
-        if (name is "" or "." or ".." || pivot is "" or "." or ".."
-            || name.Contains('/') || pivot.Contains('/'))
+        static bool IsSegment(string value)
+            => value is not ("" or "." or "..") && !value.Contains('/') && !value.Contains('\\');
+
+        var name = Path.GetFileNameWithoutExtension(project.FullPath);
+        var configuration = project.GetProperty("Configuration");
+        var framework = project.GetProperty("TargetFramework");
+        if (!IsSegment(name) || !IsSegment(configuration) || !IsSegment(framework))
         {
             return false;
         }
 
-        var bin = Path.Combine(root, "artifacts", "bin", name);
-        var obj = Path.Combine(root, "artifacts", "obj", name);
+        var bin = Path.Combine(root, "artifacts", name);
+        var obj = Path.Combine(project.Directory, "obj");
         bool Matches(string property, string path)
             => project.GetFullPathProperty(property) is { } value && Path.TrimEndingDirectorySeparator(value) == path;
 
         return project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("relative", StringComparison.OrdinalIgnoreCase)
-            && project.GetProperty("UseArtifactsOutput").Equals("true", StringComparison.OrdinalIgnoreCase)
             && Matches("BaseOutputPath", bin)
             && Matches("BaseIntermediateOutputPath", obj)
-            && Matches("OutputPath", Path.Combine(bin, pivot))
-            && Matches("IntermediateOutputPath", Path.Combine(obj, pivot))
-            && Matches("OutDir", Path.Combine(bin, pivot));
+            && Matches("OutputPath", Path.Combine(bin, configuration, framework))
+            && Matches("IntermediateOutputPath", Path.Combine(obj, configuration, framework))
+            && Matches("OutDir", Path.Combine(bin, configuration, framework));
     }
 
     public static string Normalize(string value, string root)
