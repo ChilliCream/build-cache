@@ -337,6 +337,9 @@ internal sealed partial class BuildWorkspace : IDisposable
     /// </summary>
     public BuildOutcome Dotnet(params string[] arguments) => Dotnet(Root, useServer: false, _environment, arguments);
 
+    public BuildOutcome DotnetIn(string worktree, params string[] arguments)
+        => Dotnet(worktree, useServer: false, _environment, arguments);
+
     /// <summary>
     /// Runs <c>dotnet build-cache</c> (the tool built next to the tests) in the workspace.
     /// </summary>

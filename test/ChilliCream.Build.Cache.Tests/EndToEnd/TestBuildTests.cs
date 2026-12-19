@@ -118,6 +118,32 @@ public class TestBuildTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Test_Should_ReuseCompilationInLinkedWorktree_When_SharingIsEnabled(bool useMtp)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The relative layout requires Unix.");
+        using var workspace = CreateWorkspace(useMtp);
+        workspace.RemoveRepositoryPlugin();
+        workspace.SetEnvironment(ExpectedValueVariable, "1");
+        AssertSucceeded(workspace.RunTool("install"));
+        AssertSucceeded(workspace.RunTool("worktrees", "on"));
+        TestSupport.GitCommand.Run(workspace.Root, "add", "-A");
+        TestSupport.GitCommand.Run(workspace.Root, "commit", "--quiet", "-m", "test projects");
+        using var linked = new TestSupport.TestDirectory();
+        TestSupport.GitCommand.Run(workspace.Root, "worktree", "add", "--quiet", "--detach", linked.Path);
+
+        string[] project = useMtp ? ["--project", "App/App.csproj"] : ["App/App.csproj"];
+        AssertSucceeded(RunDotnetTest(workspace, project, "-v:n"));
+        var restored = workspace.DotnetIn(linked.Path, ["test", .. project, "-v:n"]);
+
+        AssertSucceeded(restored);
+        Assert.Contains("ChilliCream.Build.Cache: 2 hits", restored.Output);
+        Assert.Empty(Directory.GetFiles(linked.Path, "*.compiled"));
+        Assert.True(File.Exists(linked.Combine("artifacts", "App", "Debug", "net10.0", "ran.txt")));
+    }
+
     private static BuildWorkspace CreateWorkspace(bool useMtp, bool multiTarget = false, bool withSecondProject = false)
     {
         var workspace = BuildWorkspace.Create();
