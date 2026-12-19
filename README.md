@@ -19,6 +19,9 @@ compilation for CPU time. We wanted to keep the parallelism and stop repeating w
 You need Git, a .NET SDK with MSBuild 18.3 or later (SDK 10.0.200 or later), and
 MSBuild graph mode. Use one of the two setup paths below.
 
+See the [build and test compatibility matrix](docs/compatibility.md) for verified commands,
+runners and target frameworks.
+
 ## Build machines and CI
 
 ### Put the plugin in the build
