@@ -31,7 +31,7 @@ Add this item group inside the root `Directory.Build.props` project element.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ChilliCream.Build.Cache" Version="0.1.0" PrivateAssets="all" />
+  <PackageReference Include="ChilliCream.Build.Cache" Version="0.1.1" PrivateAssets="all" />
 </ItemGroup>
 ```
 
@@ -52,8 +52,10 @@ dotnet test MyApp.sln -c Release --no-build
 ```
 
 The build restores matching projects into `bin/` and `obj/`. The tests run against
-those outputs. Run the build explicitly because the `VSTest` request from a standalone
-`dotnet test` bypasses the project cache. Use the same build configuration for both.
+those outputs. Use the same build configuration for both commands.
+Standalone `dotnet test` also caches compilation by default for supported
+single-framework and multi-targeted projects using VSTest or Microsoft.Testing.Platform.
+[Tests still run on every invocation](docs/developers.md#compilation-caching-for-standalone-dotnet-test).
 
 **Give each runner a private checkout at the same absolute path**, for example
 `/work/repo` inside each VM. Keep SDK and package paths stable too. Only share a
@@ -80,10 +82,11 @@ the JSON report under `v1/verify/` and the number of projects compared.
 
 The store keeps one copy of each distinct file content. Set
 `ChilliCreamBuildCacheMaxSizeInMegabytes` to adjust the default 20,480 MiB eviction
-threshold. On the same filesystem, eligible outputs can share a writable copy via
-hard links. Across mounts, the plugin falls back to copying.
+threshold. The upcoming release first tries [copy-on-write restores](docs/reference.md#how-outputs-are-restored)
+on supported volumes. When cloning is unavailable, eligible outputs on the same
+filesystem can share a writable copy via hard links. Across mounts, the plugin falls back to copying.
 
-The upcoming release adds
+Version 0.1.1 adds
 `ChilliCreamBuildCacheLinksRoot`. Set it to a private temporary directory on the same
 mount as your outputs. This lets projects reuse a single local copy of a common DLL
 while keeping the shared cache on another volume. Clean up that directory after the job.
@@ -120,6 +123,7 @@ linked worktrees](docs/developers.md#sharing-entries-across-linked-worktrees).
 | See effective settings | `dotnet build-cache status` |
 | Disable for this clone and its worktrees | `dotnet build-cache disable` |
 | Disable for your user | `dotnet build-cache disable --global` |
+| Disable compilation caching for `dotnet test` in this clone | `dotnet build-cache tests off` |
 | Copy files for tools that edit assemblies in place | `dotnet build-cache hardlinks off` |
 | Remove user-level imports | `dotnet build-cache uninstall` |
 

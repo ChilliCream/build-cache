@@ -3,6 +3,16 @@ namespace ChilliCream.Build.Cache.Settings;
 public class BuildCacheSettingsParserTests
 {
     [Fact]
+    public void Parse_Should_AllowDisablingClonesIndependentlyOfHardLinks()
+    {
+        var result = BuildCacheSettingsParser.Parse(Metadata(("CloneFiles", "false")));
+        var settings = Assert.IsType<SettingsParseResult.Success>(result).Settings;
+        Assert.False(settings.CloneFiles);
+        Assert.True(settings.HardLinks);
+        Assert.IsType<SettingsParseResult.Error>(BuildCacheSettingsParser.Parse(Metadata(("CloneFiles", "invalid"))));
+    }
+
+    [Fact]
     public void Parse_Should_RejectRelativeLinksRoot()
     {
         var result = BuildCacheSettingsParser.Parse(new Dictionary<string, string> { ["LinksRoot"] = "relative" });
@@ -27,6 +37,7 @@ public class BuildCacheSettingsParserTests
         Assert.Empty(settings.IgnoredOutputPatterns);
         Assert.Empty(settings.VerifyIgnoredOutputPatterns);
         Assert.False(settings.Explain);
+        Assert.True(settings.CloneFiles);
     }
 
     [Fact]

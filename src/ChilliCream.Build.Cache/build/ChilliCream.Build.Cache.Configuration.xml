@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Personal configuration: two small text files with the lines "cache=on|off", "hardlinks=on|off" and
+    Personal configuration: two small text files with the lines "cache=on|off", "tests=on|off", "hardlinks=on|off" and
     "worktrees=on|off". The user file applies to every repository, the repository file (inside the
     git directory, so it is never committed and all worktrees share it) overrides it for one clone.
     They are read as text, not imported: an imported file is an input of every compilation, so
@@ -45,6 +45,11 @@
     <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
     <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=on'))">on</ChilliCreamBuildCacheConfiguredCache>
     <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
+    <ChilliCreamBuildCacheConfiguredTestBuild />
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('tests=on'))">on</ChilliCreamBuildCacheConfiguredTestBuild>
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('tests=off'))">off</ChilliCreamBuildCacheConfiguredTestBuild>
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('tests=on'))">on</ChilliCreamBuildCacheConfiguredTestBuild>
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('tests=off'))">off</ChilliCreamBuildCacheConfiguredTestBuild>
     <ChilliCreamBuildCacheConfiguredHardLinks />
     <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=on'))">on</ChilliCreamBuildCacheConfiguredHardLinks>
     <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=off'))">off</ChilliCreamBuildCacheConfiguredHardLinks>

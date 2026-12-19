@@ -119,6 +119,47 @@ To see why an edit invalidated a project, use
 Look for a changed file in the library followed by dependency changes in its consumers.
 See [how cache keys work](reference.md#the-cache-key).
 
+### Compilation caching for standalone dotnet test
+
+With graph builds and the cache enabled, `dotnet test` caches compilation by
+default for supported VSTest and Microsoft.Testing.Platform projects.
+Test results are never cached.
+
+```sh
+dotnet build-cache tests off --global
+dotnet build-cache tests on --global
+dotnet build-cache tests off
+dotnet build-cache tests on
+dotnet build-cache status
+```
+
+Use `--global` to set your default across repositories. Without it, the command
+sets an override for the current clone and all its linked worktrees. Setting
+`tests off` leaves `dotnet build` caching enabled. An explicit
+`ChilliCreamBuildCacheTestBuild` MSBuild property overrides both settings.
+
+Run `dotnet test` twice with the same project or solution and configuration.
+The first run can populate the cache. On the second run the plugin can restore
+the test assembly and its project dependencies. The runner still discovers and
+executes tests on every invocation. Use `-v:n` to see the inner build summary.
+The outer test request may also print a separate summary with zero hits.
+`--no-build` continues to require existing binaries.
+
+This option works independently of worktree sharing. The plugin submits one
+compilation graph to MSBuild with up to four workers. Projects in that invocation
+share dependency builds. Separate invocations can still compete for output files.
+Use separate checkouts for concurrent agents.
+
+For a project targeting `net9.0;net10.0`, the graph contains a separate build
+for each framework. Each can hit or miss independently. The SDK still dispatches
+tests for the requested frameworks. VSTest runs with `VSTestNoBuild` enabled.
+Microsoft.Testing.Platform uses the SDK's internal `_MTPBuild` target.
+
+Different build properties or switching between project and solution invocations
+can produce separate entries. The plugin submits framework builds directly, so
+custom build steps attached only to the outer multi-targeting build can be skipped.
+For custom test targets, use `dotnet build-cache tests off` if you need the original SDK build sequence.
+
 ## When a tool edits build outputs
 
 Assemblies in `bin/` may share a writable file with other projects. Configure post-processing
@@ -177,12 +218,13 @@ Each clone can override the user defaults for these switches.
 
 ```text
 dotnet build-cache enable|disable [--global]      # the cache
+dotnet build-cache tests on|off [--global]        # cache compilation for dotnet test
 dotnet build-cache hardlinks on|off [--global]    # hard links instead of copies in bin/
 dotnet build-cache worktrees on|off [--global]    # experimental relative paths on Unix
 dotnet build-cache status                         # what applies here, and where it comes from
 ```
 
-They are stored as lines (`cache=on|off`, `hardlinks=on|off`, `worktrees=on|off`) in two text files:
+They are stored as lines (`cache=on|off`, `tests=on|off`, `hardlinks=on|off`, `worktrees=on|off`) in two text files:
 
 | File | Applies to |
 |---|---|

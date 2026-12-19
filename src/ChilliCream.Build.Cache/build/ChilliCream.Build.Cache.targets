@@ -29,6 +29,8 @@
     <ChilliCreamBuildCacheInert Condition="'$(ChilliCreamBuildCacheConfiguredCache)' == 'off' and '$(ChilliCreamBuildCacheEnabled)' != 'true'">true</ChilliCreamBuildCacheInert>
     <ChilliCreamBuildCacheEnabled Condition="'$(ChilliCreamBuildCacheEnabled)' == '' and '$(ChilliCreamBuildCacheConfiguredCache)' == 'off'">false</ChilliCreamBuildCacheEnabled>
     <ChilliCreamBuildCacheEnabled Condition="'$(ChilliCreamBuildCacheEnabled)' == ''">true</ChilliCreamBuildCacheEnabled>
+    <ChilliCreamBuildCacheTestBuild Condition="'$(ChilliCreamBuildCacheTestBuild)' == '' and ('$(ChilliCreamBuildCacheEnabled)' != 'true' or '$(ChilliCreamBuildCacheConfiguredTestBuild)' == 'off')">false</ChilliCreamBuildCacheTestBuild>
+    <ChilliCreamBuildCacheTestBuild Condition="'$(ChilliCreamBuildCacheTestBuild)' == ''">true</ChilliCreamBuildCacheTestBuild>
     <ChilliCreamBuildCacheMode Condition="'$(ChilliCreamBuildCacheMode)' == ''">ReadWrite</ChilliCreamBuildCacheMode>
     <ChilliCreamBuildCacheMaxSizeInMegabytes Condition="'$(ChilliCreamBuildCacheMaxSizeInMegabytes)' == ''">20480</ChilliCreamBuildCacheMaxSizeInMegabytes>
     <ChilliCreamBuildCacheEnvironmentVariables Condition="'$(ChilliCreamBuildCacheEnvironmentVariables)' == ''">CI;CI_BUILD;ContinuousIntegrationBuild;TF_BUILD;GITHUB_ACTIONS;NUGET_PACKAGES;DOTNET_ROOT</ChilliCreamBuildCacheEnvironmentVariables>
@@ -110,6 +112,7 @@
       <IgnoredOutputPatterns>$(ChilliCreamBuildCacheIgnoredOutputPatterns)</IgnoredOutputPatterns>
       <VerifyIgnoredOutputPatterns>$(ChilliCreamBuildCacheVerifyIgnoredOutputPatterns)</VerifyIgnoredOutputPatterns>
       <Explain>$(ChilliCreamBuildCacheExplain)</Explain>
+      <CloneFiles>$(ChilliCreamBuildCacheCloneFiles)</CloneFiles>
       <HardLinks>$(CreateHardLinksForCopyLocalIfPossible)</HardLinks>
     </ProjectCachePlugin>
   </ItemGroup>
@@ -118,4 +121,9 @@
     <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' != 'true'">repository</ChilliCreamBuildCacheRegisteredBy>
     <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' == 'true' and '$(ChilliCreamBuildCacheRegister)' == 'true'">user</ChilliCreamBuildCacheRegisteredBy>
   </PropertyGroup>
+
+  <Target Name="_ChilliCreamRunVSTest">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="VSTest" Properties="VSTestNoBuild=true" />
+  </Target>
+  <Target Name="_ChilliCreamMTPBuilt" />
 </Project>

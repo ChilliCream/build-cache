@@ -19,6 +19,7 @@ namespace ChilliCream.Build.Cache;
 public sealed class BuildCachePlugin : ProjectCachePluginBase
 {
     private BuildCacheSession? _session;
+    private TestBuildGraph? _tests;
 
     /// <inheritdoc />
     public override Task BeginBuildAsync(
@@ -44,6 +45,13 @@ public sealed class BuildCachePlugin : ProjectCachePluginBase
 
         try
         {
+            if (context.RequestedTargets is { Count: 1 }
+                && context.RequestedTargets.Single() is "VSTest" or "_MTPBuild")
+            {
+                _tests = TestBuildGraph.Build(context, logger, cancellationToken);
+                return Task.CompletedTask;
+            }
+
             var graph = GetGraph(context, logger);
             if (graph is null)
             {
@@ -70,6 +78,11 @@ public sealed class BuildCachePlugin : ProjectCachePluginBase
         PluginLoggerBase logger,
         CancellationToken cancellationToken)
     {
+        if (_tests is not null)
+        {
+            return Task.FromResult(_tests.GetResult(buildRequest));
+        }
+
         var session = _session;
         if (session is null)
         {

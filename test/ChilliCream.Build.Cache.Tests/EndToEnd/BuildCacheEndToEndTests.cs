@@ -86,7 +86,7 @@ public class BuildCacheEndToEndTests
         var first = workspace.Build();
         workspace.WipeOutputs();
 
-        var restored = workspace.Build();
+        var restored = workspace.Build("-p:ChilliCreamBuildCacheCloneFiles=false");
 
         // Lib.dll and Lib.pdb in both output folders, App.dll and App.pdb, and the package assembly.
         Assert.Equal(0, first.RequireSummary().LinkedFiles);
