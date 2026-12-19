@@ -206,7 +206,7 @@ public class OutputRestorerTests
             TestDirectory storeRoot,
             params (string Path, string Content, bool Executable, DateTime Modified)[] outputs)
         {
-            var store = new CacheStore(new StoreLayout(storeRoot.Path, repo.Path));
+            var store = new CacheStore(new StoreLayout(storeRoot.Path, repo.Path), cloneFiles: false);
             using var staging = new TestDirectory();
             var files = new List<OutputFile>();
             foreach (var (path, content, executable, modified) in outputs)

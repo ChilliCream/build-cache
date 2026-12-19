@@ -153,6 +153,7 @@
       <IgnoredOutputPatterns>$(ChilliCreamBuildCacheIgnoredOutputPatterns)</IgnoredOutputPatterns>
       <VerifyIgnoredOutputPatterns>$(ChilliCreamBuildCacheVerifyIgnoredOutputPatterns)</VerifyIgnoredOutputPatterns>
       <Explain>$(ChilliCreamBuildCacheExplain)</Explain>
+      <CloneFiles>$(ChilliCreamBuildCacheCloneFiles)</CloneFiles>
       <HardLinks>$(CreateHardLinksForCopyLocalIfPossible)</HardLinks>
     </ProjectCachePlugin>
   </ItemGroup>

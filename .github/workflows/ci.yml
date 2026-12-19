@@ -53,3 +53,34 @@ jobs:
           -noAutoResponse
           -p:ChilliCreamBuildCacheEnabled=false
           -p:ContinuousIntegrationBuild=true
+
+  restore-files:
+    name: Restore files on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      # global.json selects the SDK; the projects and tests run on the .NET 10 runtime.
+      - name: Install .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+
+      - name: Test native cloning on APFS and fallback on NTFS
+        env:
+          REQUIRE_FILE_CLONES: ${{ runner.os == 'macOS' }}
+        run: >-
+          dotnet test ChilliCream.Build.Cache.slnx
+          -c Release
+          -noAutoResponse
+          -p:ChilliCreamBuildCacheEnabled=false
+          --filter FullyQualifiedName~Materialize_Should_PreferPrivateCopies

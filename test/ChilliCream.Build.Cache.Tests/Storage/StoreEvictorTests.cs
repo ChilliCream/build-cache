@@ -107,7 +107,7 @@ public class StoreEvictorTests
     }
 
     private static CacheStore CreateStore(TestDirectory directory)
-        => new(new StoreLayout(directory.Combine("store"), directory.Combine("repo")));
+        => new(new StoreLayout(directory.Combine("store"), directory.Combine("repo")), cloneFiles: false);
 
     private static string AddBlob(CacheStore store, TestDirectory directory, string content, DateTime modifiedUtc)
     {
