@@ -18,17 +18,18 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
 
     public const string Usage =
         """
-        Installs and configures ChilliCream.Build.Cache, the local build cache for dotnet build.
+        Installs and configures ChilliCream.Build.Cache, the local build cache for dotnet build and dotnet test.
 
           dotnet build-cache install [--graph-root <folder>]   for every build of this user; no repository changes
           dotnet build-cache install --repository              for this clone only (the repository must import
                                                                artifacts/build-cache/ChilliCream.Build.Cache.local.targets)
           dotnet build-cache uninstall [--repository]
           dotnet build-cache enable|disable [--global]         cache on or off: this clone, or all repositories
+          dotnet build-cache testbuild on|off [--global]       cache compilation for dotnet test (default on)
           dotnet build-cache hardlinks on|off [--global]       hard links instead of copies in bin/ folders
           dotnet build-cache status [<project>]                what applies in the current repository, and why
 
-        The switches are lines ("cache=on|off", "hardlinks=on|off") in two files: one for the user, and one
+        The switches are lines ("cache=on|off", "testbuild=on|off", "hardlinks=on|off") in two files: one for the user, and one
         inside the git directory of a clone, which wins. A value on the command line
         (-p:ChilliCreamBuildCacheEnabled=...) or in a project file wins over both.
 
@@ -68,11 +69,9 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
                 case ["enable" or "disable", "--global"]:
                     SetSwitch(SwitchFile.Cache, arguments[0] == "enable", global: true);
                     return 0;
-                case ["hardlinks", "on" or "off"]:
-                    SetSwitch(SwitchFile.HardLinks, arguments[1] == "on", global: false);
-                    return 0;
-                case ["hardlinks", "on" or "off", "--global"]:
-                    SetSwitch(SwitchFile.HardLinks, arguments[1] == "on", global: true);
+                case [SwitchFile.HardLinks or SwitchFile.TestBuild, "on" or "off"]:
+                case [SwitchFile.HardLinks or SwitchFile.TestBuild, "on" or "off", "--global"]:
+                    SetSwitch(arguments[0], arguments[1] == "on", global: arguments.Length == 3);
                     return 0;
                 case ["status"]:
                     ShowStatus(project: null);
@@ -269,6 +268,7 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
 
         output.WriteLine($"What a build of {project} gets:");
         output.WriteLine($"  cache enabled: {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheEnabled")}");
+        output.WriteLine($"  test build:    {GetBuildValue(root, project, "-getProperty:ChilliCreamBuildCacheTestBuild")}");
         output.WriteLine($"  hard links:    {GetBuildValue(root, project, "-getProperty:CreateHardLinksForCopyLocalIfPossible")}");
         var plugins = GetBuildValue(root, project, "-getItem:ProjectCachePlugin")
             .Split('\n')

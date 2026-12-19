@@ -25,7 +25,6 @@ public class TestBuildTests
         workspace.Write("Directory.Build.props", """
             <Project>
               <PropertyGroup>
-                <ChilliCreamBuildCacheTestBuild>true</ChilliCreamBuildCacheTestBuild>
                 <NuGetAudit>false</NuGetAudit>
               </PropertyGroup>
             </Project>
@@ -110,6 +109,21 @@ public class TestBuildTests
         Assert.Contains("Probe.Check", failed.Output);
         Assert.False(File.Exists(marker));
 
+        workspace.SetEnvironment("EXPECTED_VALUE", "1");
+        Assert.Equal(0, workspace.RunTool("testbuild", "off", "--global").ExitCode);
+        workspace.WipeOutputs();
+        var disabled = Test();
+        Assert.True(disabled.ExitCode == 0, disabled.Output);
+        Assert.True(File.Exists(marker));
+        File.Delete(marker);
+
+        Assert.Equal(0, workspace.RunTool("testbuild", "on").ExitCode);
+        workspace.WipeOutputs();
+        var enabled = Test();
+        Assert.True(enabled.ExitCode == 0, enabled.Output);
+        Assert.False(File.Exists(marker));
+
+        workspace.SetEnvironment("EXPECTED_VALUE", "2");
         workspace.SetLibValue("2");
         var changed = Test();
         Assert.True(changed.ExitCode == 0, changed.Output);

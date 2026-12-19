@@ -7,7 +7,8 @@
 A request is cacheable when it asks for `Build`, optionally with the information targets a
 referencing project asks for (`GetTargetFrameworks`, `GetTargetPath`, `GetNativeManifest`,
 `GetCopyToOutputDirectoryItems`, `GetTargetFrameworksWithPlatformForSingleTargetFramework`).
-`Clean`, `Pack`, `Publish`, `VSTest` and other targets always build normally.
+The cache skips `Clean`, `Pack` and `Publish`. For eligible `dotnet test` requests
+the plugin submits a separate `Build` graph and leaves test execution to the runner.
 
 The plugin collects files under `OutputPath` and `IntermediateOutputPath` and consults
 MSBuild's file list. A detected write into the source tree can make the project
@@ -107,6 +108,7 @@ All settings are MSBuild properties (`-p:`, `Directory.Build.props` or environme
 | Property | Default | Meaning |
 |---|---|---|
 | `ChilliCreamBuildCacheEnabled` | `true` | `false` turns the cache off |
+| `ChilliCreamBuildCacheTestBuild` | `true` | Cache compilation for standalone `dotnet test` when the cache is enabled |
 | `ChilliCreamBuildCacheMode` | `ReadWrite` | `ReadWrite`, `ReadOnly` (serve, never store), `WriteOnly` (store, never serve), `Verify` (rebuild and compare with stored entries) |
 | `ChilliCreamBuildCacheRoot` | git common dir + `/chillicream-build-cache` | Store location |
 | `ChilliCreamBuildCacheLinksRoot` | Store root | Absolute path for local hard-link sources and staging files (after 0.1.0) |
@@ -172,9 +174,9 @@ a particular input, change that input and inspect the next build with
 - **Undeclared inputs.** A build that reads a file the key does not cover (a file outside the
   repository, a file a task finds on its own) can be served stale. Use `Verify` mode and the
   `Salt` setting when in doubt.
-- **`dotnet test`.** `dotnet test X` asks for the `VSTest` target, which is not cached; the
-  projects X references are not built through the cache either. Use
-  `dotnet build X && dotnet test X --no-build`.
+- **`dotnet test`.** Standalone compilation caching supports single-framework SDK
+  projects using VSTest or Microsoft.Testing.Platform. For multi-targeted requests,
+  use `dotnet build X && dotnet test X --no-build` to reuse compiled outputs.
 - **Hard links.** Never modify an assembly in a `bin/` folder in place; replace it. With the
   hard-link property the same file is in the NuGet package folder and in other projects' `bin/`.
 - **Absolute paths.** Keys include the repository root, so two clones at different paths do not
