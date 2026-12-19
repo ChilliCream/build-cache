@@ -51,6 +51,9 @@ See [how cache keys work](reference.md#the-cache-key).
 
 ### Compilation caching for standalone dotnet test
 
+See the [build and test compatibility matrix](compatibility.md) for verified commands,
+runners and target frameworks.
+
 With graph builds and the cache enabled, `dotnet test` caches compilation by
 default for supported VSTest and Microsoft.Testing.Platform projects.
 Test results are never cached.
