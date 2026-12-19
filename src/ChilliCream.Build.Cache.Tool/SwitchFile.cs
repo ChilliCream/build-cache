@@ -7,6 +7,7 @@ namespace ChilliCream.Build.Cache.Tool;
 internal static class SwitchFile
 {
     public const string Cache = "cache";
+    public const string Tests = "tests";
     public const string HardLinks = "hardlinks";
 
     /// <summary>

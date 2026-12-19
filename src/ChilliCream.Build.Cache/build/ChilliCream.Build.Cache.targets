@@ -16,7 +16,7 @@
   -->
 
   <!--
-    Personal configuration: two small text files with the lines "cache=on|off" and
+    Personal configuration: two small text files with the lines "cache=on|off", "tests=on|off" and
     "hardlinks=on|off". The user file applies to every repository, the repository file (inside the
     git directory, so it is never committed and all worktrees share it) overrides it for one clone.
     They are read as text, not imported: an imported file is an input of every compilation, so
@@ -61,6 +61,11 @@
     <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
     <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=on'))">on</ChilliCreamBuildCacheConfiguredCache>
     <ChilliCreamBuildCacheConfiguredCache Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('cache=off'))">off</ChilliCreamBuildCacheConfiguredCache>
+    <ChilliCreamBuildCacheConfiguredTestBuild />
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('tests=on'))">on</ChilliCreamBuildCacheConfiguredTestBuild>
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('tests=off'))">off</ChilliCreamBuildCacheConfiguredTestBuild>
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('tests=on'))">on</ChilliCreamBuildCacheConfiguredTestBuild>
+    <ChilliCreamBuildCacheConfiguredTestBuild Condition="$(ChilliCreamBuildCacheRepositoryConfigText.Contains('tests=off'))">off</ChilliCreamBuildCacheConfiguredTestBuild>
     <ChilliCreamBuildCacheConfiguredHardLinks />
     <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=on'))">on</ChilliCreamBuildCacheConfiguredHardLinks>
     <ChilliCreamBuildCacheConfiguredHardLinks Condition="$(ChilliCreamBuildCacheUserConfigText.Contains('hardlinks=off'))">off</ChilliCreamBuildCacheConfiguredHardLinks>
@@ -79,6 +84,8 @@
     <ChilliCreamBuildCacheInert Condition="'$(ChilliCreamBuildCacheConfiguredCache)' == 'off' and '$(ChilliCreamBuildCacheEnabled)' != 'true'">true</ChilliCreamBuildCacheInert>
     <ChilliCreamBuildCacheEnabled Condition="'$(ChilliCreamBuildCacheEnabled)' == '' and '$(ChilliCreamBuildCacheConfiguredCache)' == 'off'">false</ChilliCreamBuildCacheEnabled>
     <ChilliCreamBuildCacheEnabled Condition="'$(ChilliCreamBuildCacheEnabled)' == ''">true</ChilliCreamBuildCacheEnabled>
+    <ChilliCreamBuildCacheTestBuild Condition="'$(ChilliCreamBuildCacheTestBuild)' == '' and ('$(ChilliCreamBuildCacheEnabled)' != 'true' or '$(ChilliCreamBuildCacheConfiguredTestBuild)' == 'off')">false</ChilliCreamBuildCacheTestBuild>
+    <ChilliCreamBuildCacheTestBuild Condition="'$(ChilliCreamBuildCacheTestBuild)' == ''">true</ChilliCreamBuildCacheTestBuild>
     <ChilliCreamBuildCacheMode Condition="'$(ChilliCreamBuildCacheMode)' == ''">ReadWrite</ChilliCreamBuildCacheMode>
     <ChilliCreamBuildCacheMaxSizeInMegabytes Condition="'$(ChilliCreamBuildCacheMaxSizeInMegabytes)' == ''">20480</ChilliCreamBuildCacheMaxSizeInMegabytes>
     <ChilliCreamBuildCacheEnvironmentVariables Condition="'$(ChilliCreamBuildCacheEnvironmentVariables)' == ''">CI;CI_BUILD;ContinuousIntegrationBuild;TF_BUILD;GITHUB_ACTIONS;NUGET_PACKAGES;DOTNET_ROOT</ChilliCreamBuildCacheEnvironmentVariables>
@@ -154,4 +161,9 @@
     <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' != 'true'">repository</ChilliCreamBuildCacheRegisteredBy>
     <ChilliCreamBuildCacheRegisteredBy Condition="'$(ChilliCreamBuildCacheUserLevelImport)' == 'true' and '$(ChilliCreamBuildCacheRegister)' == 'true'">user</ChilliCreamBuildCacheRegisteredBy>
   </PropertyGroup>
+
+  <Target Name="_ChilliCreamRunVSTest">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="VSTest" Properties="VSTestNoBuild=true" />
+  </Target>
+  <Target Name="_ChilliCreamMTPBuilt" />
 </Project>

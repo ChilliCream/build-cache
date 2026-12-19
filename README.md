@@ -52,8 +52,10 @@ dotnet test MyApp.sln -c Release --no-build
 ```
 
 The build restores matching projects into `bin/` and `obj/`. The tests run against
-those outputs. Run the build explicitly because the `VSTest` request from a standalone
-`dotnet test` bypasses the project cache. Use the same build configuration for both.
+those outputs. Use the same build configuration for both commands.
+Standalone `dotnet test` also caches compilation by default for supported
+single-framework and multi-targeted projects using VSTest or Microsoft.Testing.Platform.
+[Tests still run on every invocation](docs/developers.md#compilation-caching-for-standalone-dotnet-test).
 
 **Give each runner a private checkout at the same absolute path**, for example
 `/work/repo` inside each VM. Keep SDK and package paths stable too. Only share a
@@ -118,6 +120,7 @@ entries. Keep agents in stable worktrees through repeated edits.
 | See effective settings | `dotnet build-cache status` |
 | Disable for this clone and its worktrees | `dotnet build-cache disable` |
 | Disable for your user | `dotnet build-cache disable --global` |
+| Disable compilation caching for `dotnet test` in this clone | `dotnet build-cache tests off` |
 | Copy files for tools that edit assemblies in place | `dotnet build-cache hardlinks off` |
 | Remove user-level imports | `dotnet build-cache uninstall` |
 
