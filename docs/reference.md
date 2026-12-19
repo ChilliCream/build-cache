@@ -174,9 +174,9 @@ a particular input, change that input and inspect the next build with
 - **Undeclared inputs.** A build that reads a file the key does not cover (a file outside the
   repository, a file a task finds on its own) can be served stale. Use `Verify` mode and the
   `Salt` setting when in doubt.
-- **`dotnet test`.** Standalone compilation caching supports single-framework SDK
-  projects using VSTest or Microsoft.Testing.Platform. For multi-targeted requests,
-  use `dotnet build X && dotnet test X --no-build` to reuse compiled outputs.
+- **`dotnet test`.** VSTest and Microsoft.Testing.Platform can reuse compilation
+  for each target framework. If custom build steps depend on the outer build of
+  a multi-targeted project, run `dotnet build-cache tests off` in the clone.
 - **Hard links.** Never modify an assembly in a `bin/` folder in place; replace it. With the
   hard-link property the same file is in the NuGet package folder and in other projects' `bin/`.
 - **Absolute paths.** Keys include the repository root, so two clones at different paths do not

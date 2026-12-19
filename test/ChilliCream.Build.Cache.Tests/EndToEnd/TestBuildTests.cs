@@ -7,7 +7,12 @@ public class TestBuildTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void Test_Should_ReuseCompilationAndRunTestsAgain_When_OutputsWereDeleted(bool useMtp, bool solution)
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public void Test_Should_ReuseCompilationAndRunTestsAgain_When_OutputsWereDeleted(
+        bool useMtp,
+        bool solution,
+        bool multiTarget = false)
     {
         using var workspace = BuildWorkspace.Create();
         if (useMtp)
@@ -29,10 +34,13 @@ public class TestBuildTests
               </PropertyGroup>
             </Project>
             """);
+        var framework = multiTarget
+            ? "<TargetFrameworks>net10.0;net11.0</TargetFrameworks>"
+            : "<TargetFramework>net10.0</TargetFramework>";
         var projectXml = $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                {framework}
                 <OutputType>Exe</OutputType>
                 <UseMicrosoftTestingPlatformRunner>{useMtp}</UseMicrosoftTestingPlatformRunner>
               </PropertyGroup>
@@ -41,7 +49,7 @@ public class TestBuildTests
                 {runner}
               </ItemGroup>
               <Target Name="RecordCompilation" BeforeTargets="CoreCompile">
-                <WriteLinesToFile File="../$(MSBuildProjectName).compiled" Lines="compiled" />
+                <WriteLinesToFile File="../$(MSBuildProjectName).$(TargetFramework).compiled" Lines="compiled" />
               </Target>
             </Project>
             """;
@@ -52,10 +60,25 @@ public class TestBuildTests
             public class Probe
             {
                 [Fact]
-                public void Check() =>
+                public void Check()
+                {
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "ran.txt"), "ran");
                     Assert.Equal(Environment.GetEnvironmentVariable("EXPECTED_VALUE"), Lib.Value.Get().ToString());
+                }
             }
             """;
+        if (multiTarget)
+        {
+            workspace.Write("Lib/Lib.csproj", $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>{framework}</PropertyGroup>
+                  <Target Name="RecordCompilation" BeforeTargets="CoreCompile">
+                    <WriteLinesToFile File="../Lib.$(TargetFramework).compiled" Lines="compiled" />
+                  </Target>
+                </Project>
+                """);
+        }
+
         workspace.Write("App/App.csproj", projectXml);
         workspace.Write("App/Program.cs", source);
         if (solution)
@@ -84,16 +107,32 @@ public class TestBuildTests
         Assert.True(first.ExitCode == 0, first.Output);
         if (solution)
         {
-            Assert.Equal(3, workspace.EntryCount);
+            var expectedHits = multiTarget ? 6 : 3;
+            Assert.Equal(expectedHits, workspace.EntryCount);
+            foreach (var file in Directory.GetFiles(workspace.Root, "*.compiled"))
+            {
+                File.Delete(file);
+            }
+
             workspace.WipeOutputs("Lib", "App", "Second");
             var restored = Test("-v:n");
             Assert.True(restored.ExitCode == 0, restored.Output);
-            Assert.True(restored.Output.Contains("ChilliCream.Build.Cache: 3 hits", StringComparison.Ordinal), restored.Output);
+            Assert.Contains($"ChilliCream.Build.Cache: {expectedHits} hits", restored.Output);
+            Assert.Empty(Directory.GetFiles(workspace.Root, "*.compiled"));
+            foreach (var name in new[] { "App", "Second" })
+            {
+                Assert.True(File.Exists(workspace.GetPath($"{name}/bin/Debug/net10.0/ran.txt")));
+                if (multiTarget)
+                {
+                    Assert.True(File.Exists(workspace.GetPath($"{name}/bin/Debug/net11.0/ran.txt")));
+                }
+            }
+
             return;
         }
 
         Assert.Equal(2, workspace.EntryCount);
-        var marker = workspace.GetPath("App.compiled");
+        var marker = workspace.GetPath("App.net10.0.compiled");
         Assert.True(File.Exists(marker));
         File.Delete(marker);
         workspace.WipeOutputs();
@@ -110,14 +149,14 @@ public class TestBuildTests
         Assert.False(File.Exists(marker));
 
         workspace.SetEnvironment("EXPECTED_VALUE", "1");
-        Assert.Equal(0, workspace.RunTool("testbuild", "off", "--global").ExitCode);
+        Assert.Equal(0, workspace.RunTool("tests", "off", "--global").ExitCode);
         workspace.WipeOutputs();
         var disabled = Test();
         Assert.True(disabled.ExitCode == 0, disabled.Output);
         Assert.True(File.Exists(marker));
         File.Delete(marker);
 
-        Assert.Equal(0, workspace.RunTool("testbuild", "on").ExitCode);
+        Assert.Equal(0, workspace.RunTool("tests", "on").ExitCode);
         workspace.WipeOutputs();
         var enabled = Test();
         Assert.True(enabled.ExitCode == 0, enabled.Output);

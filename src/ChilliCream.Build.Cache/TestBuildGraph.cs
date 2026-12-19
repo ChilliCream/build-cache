@@ -29,14 +29,17 @@ internal sealed class TestBuildGraph(string target, GraphNodeIndex<ProjectGraphN
         {
             var project = node.ProjectInstance;
             bool Enabled(string name) => project.GetPropertyValue(name).Equals("true", StringComparison.OrdinalIgnoreCase);
-            if (!Enabled(testProperty))
+            // Both SDK cross-targeting runner targets build every outer entry point,
+            // including libraries. IsTestProject may only be set in the inner builds.
+            var outer = Enabled("IsCrossTargetingBuild") && project.GetPropertyValue("TargetFrameworks").Length > 0;
+            if (!outer && !Enabled(testProperty))
             {
                 continue;
             }
 
             if (!Enabled("ChilliCreamBuildCacheTestBuild") || !Enabled("ChilliCreamBuildCacheEnabled")
                 || Enabled("VSTestNoBuild") || Enabled("BuildingInsideVisualStudio") || Enabled("DesignTimeBuild")
-                || Enabled("IsCrossTargetingBuild") || project.GetPropertyValue("TargetFramework").Length == 0)
+                || (!outer && project.GetPropertyValue("TargetFramework").Length == 0))
             {
                 return null;
             }
@@ -44,7 +47,24 @@ internal sealed class TestBuildGraph(string target, GraphNodeIndex<ProjectGraphN
             var properties = new Dictionary<string, string>(project.GlobalProperties, StringComparer.OrdinalIgnoreCase);
             // Keep this per-run ID with the runner. It would invalidate every build key.
             properties.Remove("VSTestSessionCorrelationId");
-            entries.Add(new ProjectGraphEntryPoint(project.FullPath, properties));
+            if (outer)
+            {
+                foreach (var framework in project.GetPropertyValue("TargetFrameworks")
+                    .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    var inner = new Dictionary<string, string>(properties, StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["TargetFramework"] = framework
+                    };
+                    entries.Add(new ProjectGraphEntryPoint(project.FullPath, inner));
+                }
+            }
+            else
+            {
+                entries.Add(new ProjectGraphEntryPoint(project.FullPath, properties));
+            }
+
             projects.Add(node);
         }
 

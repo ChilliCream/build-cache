@@ -44,8 +44,8 @@ public class BuildCacheToolEndToEndTests
         workspace.RunTool("disable", "--global");
         workspace.RunTool("enable");
         workspace.RunTool("hardlinks", "off", "--global");
-        workspace.RunTool("testbuild", "on", "--global");
-        workspace.RunTool("testbuild", "off");
+        workspace.RunTool("tests", "on", "--global");
+        workspace.RunTool("tests", "off");
         workspace.WipeOutputs();
         var onForCloneOnly = workspace.Build();
         var status = workspace.RunTool("status", "App/App.csproj");
@@ -57,7 +57,7 @@ public class BuildCacheToolEndToEndTests
         Assert.Equal(0, onForCloneOnly.HardLinkedCopies);
         Assert.Contains("User-level install: yes", status.Output);
         Assert.Contains("cache enabled: true", status.Output);
-        Assert.Contains("test build:    false", status.Output);
+        Assert.Contains("test compilation: false", status.Output);
         Assert.Contains("hard links:    false", status.Output);
         Assert.Contains("Graph builds: yes", status.Output);
     }

@@ -82,7 +82,7 @@ dotnet test tests/Integration/Integration.csproj -c Release --no-build
 
 Both test projects must be part of the build. Match any target framework and runtime
 options too. A hit supplies build outputs. Tests still execute. Standalone `dotnet test`
-also caches compilation for supported single-framework projects. A separate build
+also caches compilation for supported single-framework and multi-targeted projects. A separate build
 lets multiple test commands reuse the same outputs with `--no-build`.
 
 ### GitHub Actions example
