@@ -3,9 +3,11 @@ namespace ChilliCream.Build.Cache.EndToEnd;
 public class TestBuildTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Test_Should_ReuseCompilationAndRunTestsAgain_When_OutputsWereDeleted(bool useMtp)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Test_Should_ReuseCompilationAndRunTestsAgain_When_OutputsWereDeleted(bool useMtp, bool solution)
     {
         using var workspace = BuildWorkspace.Create();
         if (useMtp)
@@ -28,7 +30,7 @@ public class TestBuildTests
               </PropertyGroup>
             </Project>
             """);
-        workspace.Write("App/App.csproj", $"""
+        var projectXml = $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net10.0</TargetFramework>
@@ -40,11 +42,11 @@ public class TestBuildTests
                 {runner}
               </ItemGroup>
               <Target Name="RecordCompilation" BeforeTargets="CoreCompile">
-                <WriteLinesToFile File="../compiled.txt" Lines="compiled" />
+                <WriteLinesToFile File="../$(MSBuildProjectName).compiled" Lines="compiled" />
               </Target>
             </Project>
-            """);
-        workspace.Write("App/Program.cs", """
+            """;
+        const string source = """
             using System;
             using Xunit;
 
@@ -54,16 +56,45 @@ public class TestBuildTests
                 public void Check() =>
                     Assert.Equal(Environment.GetEnvironmentVariable("EXPECTED_VALUE"), Lib.Value.Get().ToString());
             }
-            """);
+            """;
+        workspace.Write("App/App.csproj", projectXml);
+        workspace.Write("App/Program.cs", source);
+        if (solution)
+        {
+            workspace.Write("Second/Second.csproj", projectXml);
+            workspace.Write("Second/Program.cs", source);
+            workspace.Write("Tests.slnx", """
+                <Solution>
+                  <Project Path="App/App.csproj" />
+                  <Project Path="Second/Second.csproj" />
+                  <Project Path="Lib/Lib.csproj" />
+                </Solution>
+                """);
+        }
 
         workspace.SetEnvironment("EXPECTED_VALUE", "1");
         string[] project = useMtp ? ["--project", "App/App.csproj"] : ["App/App.csproj"];
+        if (solution)
+        {
+            project = useMtp ? ["--solution", "Tests.slnx"] : ["Tests.slnx"];
+        }
+
         BuildOutcome Test(params string[] args) => workspace.Dotnet(["test", .. project, .. args]);
 
-        var first = Test();
+        var first = solution ? Test("-v:n") : Test();
         Assert.True(first.ExitCode == 0, first.Output);
+        if (solution)
+        {
+            Assert.Equal(3, workspace.EntryCount);
+            workspace.WipeOutputs("Lib", "App", "Second");
+            var restored = Test("-v:n");
+            Assert.True(restored.ExitCode == 0, restored.Output);
+            Assert.True(restored.Output.Contains("ChilliCream.Build.Cache: 3 hits", StringComparison.Ordinal), restored.Output);
+            return;
+        }
+
         Assert.Equal(2, workspace.EntryCount);
-        var marker = workspace.GetPath("compiled.txt");
+        var marker = workspace.GetPath("App.compiled");
         Assert.True(File.Exists(marker));
         File.Delete(marker);
         workspace.WipeOutputs();
