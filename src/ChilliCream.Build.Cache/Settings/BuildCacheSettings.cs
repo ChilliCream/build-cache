@@ -19,6 +19,7 @@ namespace ChilliCream.Build.Cache.Settings;
 /// </param>
 /// <param name="LinksRoot">Optional local root for writable link sources and their staging files.</param>
 /// <param name="CloneFiles">Prefer copy-on-write restores where available.</param>
+/// <param name="DaemonSocket">Optional Unix socket for coordinating misses against a shared store.</param>
 internal sealed record BuildCacheSettings(
     BuildCacheMode Mode,
     string? Root,
@@ -32,7 +33,8 @@ internal sealed record BuildCacheSettings(
     bool Explain,
     bool HardLinks = true,
     string? LinksRoot = null,
-    bool CloneFiles = true)
+    bool CloneFiles = true,
+    string? DaemonSocket = null)
 {
     public const long DefaultMaxSizeInMegabytes = 20480;
 

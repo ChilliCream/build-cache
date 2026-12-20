@@ -73,30 +73,30 @@ public sealed class BuildCachePlugin : ProjectCachePluginBase
     }
 
     /// <inheritdoc />
-    public override Task<CacheResult> GetCacheResultAsync(
+    public override async Task<CacheResult> GetCacheResultAsync(
         BuildRequestData buildRequest,
         PluginLoggerBase logger,
         CancellationToken cancellationToken)
     {
         if (_tests is not null)
         {
-            return Task.FromResult(_tests.GetResult(buildRequest));
+            return _tests.GetResult(buildRequest);
         }
 
         var session = _session;
         if (session is null)
         {
-            return Task.FromResult(CacheResult.IndicateNonCacheHit(CacheResultType.CacheMiss));
+            return CacheResult.IndicateNonCacheHit(CacheResultType.CacheMiss);
         }
 
         try
         {
-            return Task.FromResult(session.GetCacheResult(buildRequest, logger));
+            return await session.GetCacheResultAsync(buildRequest, logger, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             Disable(logger, exception);
-            return Task.FromResult(CacheResult.IndicateNonCacheHit(CacheResultType.CacheMiss));
+            return CacheResult.IndicateNonCacheHit(CacheResultType.CacheMiss);
         }
     }
 
@@ -172,8 +172,9 @@ public sealed class BuildCachePlugin : ProjectCachePluginBase
 
     private void Disable(PluginLoggerBase logger, Exception exception)
     {
-        if (Interlocked.Exchange(ref _session, null) is not null)
+        if (Interlocked.Exchange(ref _session, null) is { } session)
         {
+            session.ReleasePendingLeases();
             logger.LogWarning($"{BuildCacheSession.LogPrefix}caching is off for the rest of this build: {exception}");
         }
     }

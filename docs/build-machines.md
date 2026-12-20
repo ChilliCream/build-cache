@@ -3,6 +3,9 @@
 See the [build and test compatibility matrix](compatibility.md) for verified commands,
 runners and target frameworks.
 
+When trusted agents build the same projects concurrently, try the
+[experimental host daemon](build-daemon.md) to coordinate cache misses across containers.
+
 Imagine four test jobs that all need the same library. If each one starts by compiling
 the whole solution, the compiler competes with the test processes. There are two ways
 to avoid that work. Pick the one that fits what the jobs need.

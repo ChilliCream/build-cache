@@ -123,6 +123,7 @@ All settings are MSBuild properties (`-p:`, `Directory.Build.props` or environme
 | `ChilliCreamBuildCacheEnabled` | `true` | `false` turns the cache off |
 | `ChilliCreamBuildCacheTestBuild` | `true` | Cache compilation for standalone `dotnet test` when the cache is enabled |
 | `ChilliCreamBuildCacheMode` | `ReadWrite` | `ReadWrite`, `ReadOnly` (serve, never store), `WriteOnly` (store, never serve), `Verify` (rebuild and compare with stored entries) |
+| `ChilliCreamBuildCacheDaemonSocket` | unset | Absolute Unix socket path for [experimental build coordination](build-daemon.md) in ReadWrite mode |
 | `ChilliCreamBuildCacheRoot` | git common dir + `/chillicream-build-cache` | Store location |
 | `ChilliCreamBuildCacheCloneFiles` | `true` | Prefer independent copy-on-write restores before considering hard links (after 0.1.0) |
 | `ChilliCreamBuildCacheLinksRoot` | Store root | Absolute path for local hard-link sources and staging files (after 0.1.0) |

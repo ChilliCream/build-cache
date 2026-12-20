@@ -100,7 +100,8 @@ internal static class BuildCacheSettingsParser
                 explain,
                 hardLinks,
                 linksRoot.Length == 0 ? null : linksRoot,
-                cloneFiles));
+                cloneFiles,
+                Get(values, "DaemonSocket") is { Length: > 0 } socket ? socket : null));
     }
 
     private static string Get(Dictionary<string, string> values, string key)
