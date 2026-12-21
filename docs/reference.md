@@ -119,7 +119,7 @@ All settings are MSBuild properties (`-p:`, `Directory.Build.props` or environme
 
 | Property | Default | Meaning |
 |---|---|---|
-| `ChilliCreamBuildCacheShareWorktrees` | `false` | [Share entries across linked worktrees](developers.md#sharing-entries-across-linked-worktrees) for deterministic C# builds on Unix. Use `true` for a virtual root or `relative` with the CLI artifacts layout |
+| `ChilliCreamBuildCacheShareWorktrees` | `false` | [Share entries across linked worktrees](developers.md#sharing-entries-across-linked-worktrees) for deterministic C# builds. Use `true` for a virtual root (any OS) or `relative` with the CLI artifacts layout (Unix) |
 | `ChilliCreamBuildCacheEnabled` | `true` | `false` turns the cache off |
 | `ChilliCreamBuildCacheTestBuild` | `true` | Cache compilation for standalone `dotnet test` when the cache is enabled |
 | `ChilliCreamBuildCacheMode` | `ReadWrite` | `ReadWrite`, `ReadOnly` (serve, never store), `WriteOnly` (store, never serve), `Verify` (rebuild and compare with stored entries) |

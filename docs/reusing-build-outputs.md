@@ -28,8 +28,8 @@ leaves CPU time available for other work, including tests.
 the store, but compiled files can contain absolute paths, so each checkout path gets
 its own cache entries. An agent benefits when it builds repeatedly in its worktree.
 If you create a new path for every build and immediately discard it, you pay to fill
-the cache without getting that reuse. For deterministic C# graphs on Unix, see the
-[experimental worktree sharing mode](developers.md#sharing-entries-across-linked-worktrees).
+the cache without getting that reuse. For deterministic C# graphs on Windows and
+Unix (`true` mode), see the [experimental worktree sharing mode](developers.md#sharing-entries-across-linked-worktrees).
 
 On disposable CI runners, persist the store between jobs and use a consistent checkout
 path inside each runner. Only allow trusted builds to write to a shared store.
