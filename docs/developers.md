@@ -37,10 +37,11 @@ A shared store does not make a path-dependent build portable.
 
 ## Sharing entries across linked worktrees
 
-This experimental option is for deterministic C# projects when every worktree
-belongs to the same trusted clone and the build produces relocatable outputs.
-Fixed virtual source paths (`true`) work on Windows and Unix; the relative layout
-is Unix-only. Keep one independent checkout per agent.
+This experimental option requires a build of the plugin containing this feature.
+The published 0.1.0 package ignores it. Use it for deterministic C# projects when
+every worktree belongs to the same trusted clone and the build produces
+relocatable outputs. Fixed virtual source paths (`true`) work on Windows and Unix;
+the relative layout is Unix-only. Keep one independent checkout per agent.
 
 ### Relative paths for test runners
 

@@ -110,4 +110,4 @@ jobs:
           -c Release
           -noAutoResponse
           -p:ChilliCreamBuildCacheEnabled=false
-          --filter "FullyQualifiedName~WorkTreePathsTests|FullyQualifiedName~NodeKeyBuilderTests|FullyQualifiedName~Worktree"
+          --filter "FullyQualifiedName~WorkTreePathsTests|FullyQualifiedName~NodeKeyBuilderTests|FullyQualifiedName~Worktree|FullyQualifiedName~RejectSharedEntry"
