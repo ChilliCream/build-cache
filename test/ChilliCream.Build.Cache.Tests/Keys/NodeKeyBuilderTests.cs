@@ -225,6 +225,54 @@ public class NodeKeyBuilderTests
     }
 
     [Fact]
+    public void Compute_Should_KeepKey_When_SharedRootCasingDiffers()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows paths are case-insensitive.");
+        using var repo = new TestDirectory();
+        var setup = Setup.Create(repo);
+
+        var first = setup.Builder(sharedRoot: @"C:\w\.git").Compute(setup.Project(), []);
+        var second = setup.Builder(sharedRoot: @"c:\W\.GIT").Compute(setup.Project(), []);
+
+        Assert.Equal(first.Value, second.Value);
+    }
+
+    [Fact]
+    public void Compute_Should_KeepKey_When_NoRootPropertyDiffersOnlyByWorktree()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows path forms.");
+        using var main = new TestDirectory();
+        using var linked = new TestDirectory();
+        var first = Setup.Create(main);
+        var second = Setup.Create(linked);
+        static string NoRoot(string path) => path[Path.GetPathRoot(path)!.Length..];
+
+        var a = first.Builder(sharedRoot: @"C:\w\.git")
+            .Compute(first.Project(("MSBuildProjectDirectoryNoRoot", NoRoot(main.Combine("src", "Lib")))), []);
+        var b = second.Builder(sharedRoot: @"C:\w\.git")
+            .Compute(second.Project(("MSBuildProjectDirectoryNoRoot", NoRoot(linked.Combine("src", "Lib")))), []);
+
+        Assert.Equal(a.Value, b.Value);
+    }
+
+    [Fact]
+    public void Compute_Should_KeepKey_When_PathPropertiesDifferOnlyByWorktree()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows path forms.");
+        using var main = new TestDirectory();
+        using var linked = new TestDirectory();
+        var first = Setup.Create(main);
+        var second = Setup.Create(linked);
+
+        var a = first.Builder(sharedRoot: @"C:\w\.git")
+            .Compute(first.Project(("TargetPath", main.Combine("src", "Lib", "bin", "Debug", "net10.0", "Lib.dll"))), []);
+        var b = second.Builder(sharedRoot: @"C:\w\.git")
+            .Compute(second.Project(("TargetPath", linked.Combine("src", "Lib", "bin", "Debug", "net10.0", "Lib.dll"))), []);
+
+        Assert.Equal(a.Value, b.Value);
+    }
+
+    [Fact]
     public void EntryKey_Should_DependOnlyOnNodeKey_When_Computed()
     {
         var key = new NodeKey(
@@ -263,7 +311,8 @@ public class NodeKeyBuilderTests
             string toolchain = "msbuild 18.11",
             string? workTreeRoot = null,
             bool recordProperties = false,
-            string? sourceRevision = null)
+            string? sourceRevision = null,
+            string? sharedRoot = null)
         {
             var gitFiles = new[] { "src/Lib/Lib.csproj", "src/Lib/A.cs", ".editorconfig" }.Concat(extraGitFiles ?? []);
             var files = new GitFileIndex(workTreeRoot ?? Repo.Path, gitFiles);
@@ -276,7 +325,7 @@ public class NodeKeyBuilderTests
                 environmentValues ?? [],
                 InputFileCollector.GetOutputRoots([Project()]),
                 sourceRevision);
-            return new NodeKeyBuilder(context, recordProperties);
+            return new NodeKeyBuilder(context, recordProperties, sharedRoot);
         }
     }
 }

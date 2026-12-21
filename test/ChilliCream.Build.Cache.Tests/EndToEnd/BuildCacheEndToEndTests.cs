@@ -520,11 +520,6 @@ public class BuildCacheEndToEndTests
     [Fact]
     public void Build_Should_ShareEntries_When_WorktreesOptIn()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         using var workspace = BuildWorkspace.Create();
         workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
         workspace.Build().AssertCounts(hits: 0, misses: 2, stored: 2);
@@ -545,7 +540,7 @@ public class BuildCacheEndToEndTests
             var directory = Path.Combine(worktree, "Lib", "obj", "Debug", "net10.0");
             foreach (var suffix in new[] { "csproj.FileListAbsolute.txt", "GeneratedMSBuildEditorConfig.editorconfig" })
             {
-                Assert.Contains(Path.GetFullPath(worktree) + "/", File.ReadAllText(Path.Combine(directory, "Lib." + suffix)));
+                Assert.Contains(Path.GetFullPath(worktree) + Path.DirectorySeparatorChar, File.ReadAllText(Path.Combine(directory, "Lib." + suffix)));
             }
 
             workspace.SetEnvironment("ChilliCreamBuildCacheMode", "Verify");
@@ -568,13 +563,33 @@ public class BuildCacheEndToEndTests
     }
 
     [Fact]
+    public void Build_Should_ShareEntries_When_WorktreePathCasingDiffers()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows paths are case-insensitive.");
+        using var workspace = BuildWorkspace.Create();
+        workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
+        workspace.BuildIn(workspace.Root.ToUpperInvariant()).AssertCounts(hits: 0, misses: 2, stored: 2);
+        var worktree = Path.Combine(workspace.Root, "..", Path.GetFileName(workspace.Root) + "-wt");
+        TestSupport.GitCommand.Run(workspace.Root, "worktree", "add", "--quiet", worktree);
+        try
+        {
+            CopyPlugin(workspace.Root, worktree);
+
+            var outcome = workspace.BuildIn(worktree);
+
+            Assert.Equal(0, outcome.ExitCode);
+            outcome.AssertCounts(hits: 2, misses: 0);
+            outcome.AssertCompilerRuns(0);
+        }
+        finally
+        {
+            Directory.Delete(worktree, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Build_Should_RejectSharedEntry_When_OutputContainsPhysicalPath()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         using var workspace = BuildWorkspace.Create();
         workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
         workspace.Write("App/Program.cs", $"System.Console.WriteLine(@\"{workspace.Root}/secret\");");
