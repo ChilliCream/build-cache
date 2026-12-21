@@ -167,3 +167,7 @@ under comparable load.
 - [Developers and coding agents](docs/developers.md) covers worktrees, CLI settings, repository installs and rollback.
 - [Reference](docs/reference.md) explains keys, storage, file timestamps, settings and diagnostics.
 - [Why we built the cache](docs/reusing-build-outputs.md) reports clean rebuild times and explains how we measured them.
+
+## License
+
+ChilliCream.Build.Cache is licensed under the [MIT License](LICENSE).
