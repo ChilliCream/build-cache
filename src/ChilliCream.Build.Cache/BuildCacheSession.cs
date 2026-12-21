@@ -211,7 +211,7 @@ internal sealed class BuildCacheSession
             project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("true", StringComparison.OrdinalIgnoreCase)
             || project.GetProperty("ChilliCreamBuildCacheShareWorktrees").Equals("relative", StringComparison.OrdinalIgnoreCase)))
         {
-            logger.LogMessage(LogPrefix + "using checkout-specific keys. Sharing requires a deterministic C# graph with the expected PathMap on Unix.", MessageImportance.High);
+            logger.LogMessage(LogPrefix + "using checkout-specific keys. Sharing requires a deterministic C# graph with the expected PathMap.", MessageImportance.High);
         }
 
         var keyGraph = new NodeKeyGraph<ProjectGraphNode>(

@@ -146,7 +146,10 @@ internal sealed class NodeKeyBuilder
 
         Line("schema", KeyContext.SchemaVersion.ToString(CultureInfo.InvariantCulture));
         Line("toolchain", _context.Toolchain);
-        Line(_sharedRoot is null ? "root" : "shared-root", _sharedRoot ?? _context.RepositoryRoot);
+        // Windows spells the common directory in whatever casing git or the build was given.
+        Line(
+            _sharedRoot is null ? "root" : "shared-root",
+            _sharedRoot is { } shared && OperatingSystem.IsWindows() ? shared.ToUpperInvariant() : _sharedRoot ?? _context.RepositoryRoot);
         Line("salt", _context.Salt);
         foreach (var (name, value) in _context.EnvironmentValues)
         {
@@ -211,8 +214,23 @@ internal sealed class NodeKeyBuilder
     private string Canonicalize(string value, string? property = null)
     {
         var normalized = NormalizeValue(value);
-        var root = property == "MSBuildProjectDirectoryNoRoot" ? _context.RepositoryRoot.TrimStart('/') : _context.RepositoryRoot;
-        return _sharedRoot is null ? normalized : WorkTreePaths.Normalize(normalized, root);
+        var root = _context.RepositoryRoot;
+        if (property == "MSBuildProjectDirectoryNoRoot")
+        {
+            // MSBuild drops the drive root on Windows (C:\) and the leading separator elsewhere.
+            root = OperatingSystem.IsWindows() ? root[(Path.GetPathRoot(root)?.Length ?? 0)..] : root.TrimStart('/');
+        }
+
+        if (_sharedRoot is null)
+        {
+            return normalized;
+        }
+
+        var shared = WorkTreePaths.Normalize(normalized, root);
+
+        // A path outside the worktree is spelled the way the build's working directory was typed
+        // (the SDK probes every ancestor folder for .globalconfig); Windows paths ignore case.
+        return OperatingSystem.IsWindows() && Path.IsPathFullyQualified(shared) ? shared.ToUpperInvariant() : shared;
     }
 
     private string HashItems(IEnumerable<ItemSnapshot> items)

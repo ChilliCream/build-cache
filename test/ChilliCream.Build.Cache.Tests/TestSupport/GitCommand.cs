@@ -64,6 +64,10 @@ internal static class GitCommand
     public static void InitWithCommit(string directory)
     {
         Run(directory, "init", "--quiet", "--initial-branch=main");
+
+        // Git for Windows turns on core.autocrlf system-wide. Tests write LF files, so a worktree
+        // checkout would get different bytes than the files the test wrote; keep checkouts exact.
+        Run(directory, "config", "core.autocrlf", "false");
         File.WriteAllText(Path.Combine(directory, "README.md"), "test");
         Run(directory, "add", "README.md");
         Run(directory, "commit", "--quiet", "-m", "initial");

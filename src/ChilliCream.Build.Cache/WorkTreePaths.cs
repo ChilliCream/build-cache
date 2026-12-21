@@ -10,9 +10,13 @@ namespace ChilliCream.Build.Cache;
 
 internal static class WorkTreePaths
 {
+    // Windows file systems are case-insensitive, so the same checkout can be spelled in several casings.
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    // ',' and '=' would split the PathMap value; the compiler escapes them by doubling, which the targets do not do.
     public static bool CanShare(ProjectSnapshot project, string root)
-        => !OperatingSystem.IsWindows()
-            && root.IndexOfAny([',', '=', '\\']) < 0
+        => root.IndexOfAny([',', '=']) < 0
             && HasMatchingMap(project, root)
             && project.GetProperty("Deterministic").Equals("true", StringComparison.OrdinalIgnoreCase)
             && project.FullPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
@@ -23,7 +27,7 @@ internal static class WorkTreePaths
         var map = project.GetProperty("PathMap");
         if (mode.Equals("true", StringComparison.OrdinalIgnoreCase))
         {
-            return map == root + "=/_/repo";
+            return string.Equals(map, root + "=/_/repo", PathComparison);
         }
 
         if (!mode.Equals("relative", StringComparison.OrdinalIgnoreCase) || map != root + "/=../../../../")
@@ -66,6 +70,25 @@ internal static class WorkTreePaths
         // Escape literal markers so paths and ordinary property values cannot alias each other.
         const string marker = "{worktree}";
         var escaped = value.Replace(marker, marker + marker, StringComparison.Ordinal);
+        if (OperatingSystem.IsWindows())
+        {
+            // Windows values spell the checkout with either separator and in any casing, and
+            // project.assets.json stores it JSON-escaped (C:\\repo\\src).
+            const StringComparison ignoreCase = StringComparison.OrdinalIgnoreCase;
+            if (string.Equals(escaped, root, ignoreCase))
+            {
+                return marker;
+            }
+
+            var json = root.Replace("\\", "\\\\", StringComparison.Ordinal);
+            var forward = root.Replace('\\', '/');
+            return escaped.Replace(json + "\\\\", marker + "\\\\", ignoreCase)
+                .Replace(root + "\\", marker + "\\", ignoreCase)
+                .Replace(root + "/", marker + "/", ignoreCase)
+                .Replace(forward + "/", marker + "/", ignoreCase)
+                .Replace(root + "=", marker + "=", ignoreCase);
+        }
+
         return escaped == root
             ? marker
             : escaped.Replace(root + "/", marker + "/", StringComparison.Ordinal)
@@ -74,14 +97,24 @@ internal static class WorkTreePaths
 
     public static CacheEntry Rebase(CacheEntry entry, string root, CacheStore store, bool resultsOnly = false)
     {
-        if (entry.WorkTreeRoot is not { } from || from == root)
+        if (entry.WorkTreeRoot is not { } from || string.Equals(from, root, PathComparison))
         {
             return entry;
         }
 
         var source = ProjectCollection.Escape(from);
         var destination = ProjectCollection.Escape(root);
-        string Map(string value) => value == source ? destination : value.Replace(source + "/", destination + "/", StringComparison.Ordinal);
+        string Map(string value)
+        {
+            if (string.Equals(value, source, PathComparison))
+            {
+                return destination;
+            }
+
+            var mapped = value.Replace(source + "/", destination + "/", PathComparison);
+            return OperatingSystem.IsWindows() ? mapped.Replace(source + "\\", destination + "\\", PathComparison) : mapped;
+        }
+
         StoredItem Adjust(StoredItem item)
             => new(Map(item.Spec), item.Metadata.ToDictionary(pair => pair.Key, pair => Map(pair.Value)));
 
@@ -108,7 +141,12 @@ internal static class WorkTreePaths
         var bytes = File.ReadAllBytes(store.Layout.GetBlobPath(output.Hash));
         var encoding = bytes.AsSpan().StartsWith(Encoding.Unicode.Preamble) ? Encoding.Unicode : Encoding.UTF8;
         var original = encoding.GetString(bytes);
-        var text = original.Replace(from + "/", root + "/", StringComparison.Ordinal);
+        var text = original.Replace(from + "/", root + "/", PathComparison);
+        if (OperatingSystem.IsWindows())
+        {
+            text = text.Replace(from + "\\", root + "\\", PathComparison);
+        }
+
         if (original == text)
         {
             return output;

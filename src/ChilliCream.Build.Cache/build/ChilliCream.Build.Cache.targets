@@ -59,7 +59,7 @@
   </PropertyGroup>
 
   <!-- A single compiler source root across worktrees. Respect project-defined mappings. -->
-  <PropertyGroup Condition="'$(ChilliCreamBuildCacheShareWorktrees)' == 'true' and '$(PathMap)' == '' and '$(ChilliCreamBuildCacheInert)' != 'true' and '$(OS)' != 'Windows_NT'">
+  <PropertyGroup Condition="'$(ChilliCreamBuildCacheShareWorktrees)' == 'true' and '$(PathMap)' == '' and '$(ChilliCreamBuildCacheInert)' != 'true'">
     <PathMap Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">$(ChilliCreamBuildCacheGitFileParent)=/_/repo</PathMap>
     <PathMap Condition="'$(ChilliCreamBuildCacheIsWorktree)' != 'true' and '$(ChilliCreamBuildCacheGitDirectoryParent)' != ''">$(ChilliCreamBuildCacheGitDirectoryParent)=/_/repo</PathMap>
   </PropertyGroup>

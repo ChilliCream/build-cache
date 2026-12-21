@@ -273,6 +273,50 @@ public class NodeKeyBuilderTests
     }
 
     [Fact]
+    public void Compute_Should_KeepKey_When_OnlyTheNewestImportDiffers()
+    {
+        using var repo = new TestDirectory();
+        var setup = Setup.Create(repo);
+        var obj = repo.Combine("src", "Lib", "obj");
+
+        // MSBuild points MSBuildAllProjects at the most recently written import. Restore writes
+        // nuget.g.props and nuget.g.targets within one clock tick, so which one wins varies.
+        var props = setup.Builder().Compute(setup.Project(("MSBuildAllProjects", Path.Combine(obj, "Lib.csproj.nuget.g.props"))), []);
+        var targets = setup.Builder().Compute(setup.Project(("MSBuildAllProjects", Path.Combine(obj, "Lib.csproj.nuget.g.targets"))), []);
+
+        Assert.Equal(props.Value, targets.Value);
+    }
+
+    [Fact]
+    public void Compute_Should_KeepKey_When_PathOutsideWorktreeDiffersOnlyInCasing()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows paths are case-insensitive.");
+        using var repo = new TestDirectory();
+        var setup = Setup.Create(repo);
+
+        // The SDK probes every ancestor folder for .globalconfig, spelled the way the build's
+        // working directory was typed.
+        var first = setup.Builder(sharedRoot: @"C:\w\.git")
+            .Compute(setup.Project(items: [Snapshots.Item("GlobalAnalyzerConfigFiles", @"C:\Users\.globalconfig")]), []);
+        var second = setup.Builder(sharedRoot: @"C:\w\.git")
+            .Compute(setup.Project(items: [Snapshots.Item("GlobalAnalyzerConfigFiles", @"C:\USERS\.globalconfig")]), []);
+
+        Assert.Equal(first.Value, second.Value);
+    }
+
+    [Fact]
+    public void Compute_Should_ChangeKey_When_NonPathValueDiffersOnlyInCasing()
+    {
+        using var repo = new TestDirectory();
+        var setup = Setup.Create(repo);
+
+        var lower = setup.Builder(sharedRoot: @"C:\w\.git").Compute(setup.Project(("DefineConstants", "beta")), []);
+        var upper = setup.Builder(sharedRoot: @"C:\w\.git").Compute(setup.Project(("DefineConstants", "BETA")), []);
+
+        Assert.NotEqual(lower.Value, upper.Value);
+    }
+
+    [Fact]
     public void EntryKey_Should_DependOnlyOnNodeKey_When_Computed()
     {
         var key = new NodeKey(
