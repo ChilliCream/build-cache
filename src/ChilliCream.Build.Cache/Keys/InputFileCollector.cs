@@ -126,7 +126,7 @@ internal static class InputFileCollector
             .Distinct(s_pathComparer)
             .ToArray();
 
-    private static string[] GetToolchainRoots(ProjectSnapshot project)
+    internal static string[] GetToolchainRoots(ProjectSnapshot project)
         => new[] { "NetCoreRoot", "NuGetPackageRoot", "MSBuildExtensionsPath", "MSBuildSDKsPath", "MSBuildBinPath" }
             .Select(project.GetProperty)
             .Select(ProjectSnapshot.NormalizeSeparators)
@@ -135,7 +135,7 @@ internal static class InputFileCollector
             .Distinct(s_pathComparer)
             .ToArray();
 
-    private static string? TryResolve(string include, string projectDirectory)
+    internal static string? TryResolve(string include, string projectDirectory)
     {
         if (include.Length == 0 || include.AsSpan().IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
