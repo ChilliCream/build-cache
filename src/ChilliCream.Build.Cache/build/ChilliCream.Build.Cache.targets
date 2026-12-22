@@ -102,6 +102,7 @@
     <ProjectCachePlugin Include="$(ChilliCreamBuildCacheSelectedAssembly)">
       <ChilliCreamBuildCache>true</ChilliCreamBuildCache>
       <Mode>$(ChilliCreamBuildCacheMode)</Mode>
+      <DaemonSocket>$(ChilliCreamBuildCacheDaemonSocket)</DaemonSocket>
       <Root>$(ChilliCreamBuildCacheRoot)</Root>
       <LinksRoot>$(ChilliCreamBuildCacheLinksRoot)</LinksRoot>
       <MaxSizeInMegabytes>$(ChilliCreamBuildCacheMaxSizeInMegabytes)</MaxSizeInMegabytes>

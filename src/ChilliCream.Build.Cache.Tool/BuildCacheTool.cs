@@ -28,6 +28,7 @@ internal sealed class BuildCacheTool(string workingDirectory, TextWriter output)
           dotnet build-cache tests on|off [--global]           cache compilation for dotnet test (default on)
           dotnet build-cache hardlinks on|off [--global]       hard links instead of copies in bin/ folders
           dotnet build-cache worktrees on|off [--global]       share builds using per-checkout outputs (Unix)
+          dotnet build-cache daemon run|status --socket <path> coordinate builds sharing a store (Unix)
           dotnet build-cache status [<project>]                what applies in the current repository, and why
 
         The cache, tests, hardlinks and worktrees switches are saved for the user or

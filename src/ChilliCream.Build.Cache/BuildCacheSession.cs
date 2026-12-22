@@ -68,6 +68,7 @@ internal sealed class BuildCacheSession
     private readonly CacheStore _store;
     private readonly IReadOnlyList<PathPattern> _ignoredOutputs;
     private readonly IReadOnlyList<PathPattern> _verifyIgnoredOutputs;
+    private readonly Guid _sessionId = Guid.NewGuid();
     private readonly ConcurrentDictionary<ProjectGraphNode, PendingRequest> _pending = new();
     private readonly ConcurrentBag<Task> _publishing = [];
     private readonly ConcurrentQueue<(string Message, MessageImportance Importance)> _deferredMessages = new();
@@ -246,7 +247,8 @@ internal sealed class BuildCacheSession
     /// Answers a cache query: serves a hit when allowed and possible, otherwise remembers the
     /// request so its result can be stored when the project finishes.
     /// </summary>
-    public CacheResult GetCacheResult(BuildRequestData request, PluginLoggerBase logger)
+    public async Task<CacheResult> GetCacheResultAsync(
+        BuildRequestData request, PluginLoggerBase logger, CancellationToken cancellationToken)
     {
         var node = Find(request.ProjectFullPath, ToDictionary(request.GlobalProperties));
         var snapshot = node is null ? null : _snapshots[node];
@@ -274,13 +276,14 @@ internal sealed class BuildCacheSession
         var requestKey = key.EntryKey;
         var label = key.Components.Label;
 
-        if (Settings.CanServeHits)
+        CacheResult? Lookup(out string reason)
         {
             var entry = _store.TryLoadEntry(requestKey);
             var uncovered = entry is null ? [] : cacheable.Targets.Except(entry.Targets, StringComparer.OrdinalIgnoreCase).ToArray();
             var missingBlob = entry is null || uncovered.Length > 0 ? null : _store.FindMissingBlob(entry);
             if (entry is not null && uncovered.Length == 0 && missingBlob is null)
             {
+                reason = string.Empty;
                 entry = WorkTreePaths.Rebase(entry, _files.WorkTreeRoot, _store);
                 var stopwatch = Stopwatch.StartNew();
                 var restored = OutputRestorer.Restore(CreateRestoreRequest(node!, snapshot!, entry), _store, _hashes);
@@ -298,25 +301,76 @@ internal sealed class BuildCacheSession
                 return CacheResult.IndicateCacheHit(TargetResultSerializer.ToPluginResults(requested));
             }
 
-            var reason = entry is null
+            reason = entry is null
                 ? _missReasons.TryGetValue(node!, out var explanation) ? explanation : "no entry for this key"
                 : uncovered.Length > 0
                     ? $"the entry has no results for {string.Join(", ", uncovered)}"
                     : $"the stored output {missingBlob} is no longer in the store";
+            return null;
+        }
+
+        BuildLease? lease = null;
+        try
+        {
+            var reason = $"mode {Settings.Mode} never serves hits";
+            if (Settings.CanServeHits && Lookup(out reason) is { } hit)
+            {
+                return hit;
+            }
+
+            if (Settings.Mode == BuildCacheMode.ReadWrite && Settings.DaemonSocket is { } path
+                && !OperatingSystem.IsWindows() && Path.IsPathFullyQualified(path))
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                while (true)
+                {
+                    bool retry;
+                    try
+                    {
+                        (lease, retry) = await BuildLease.AcquireAsync(path, _sessionId, requestKey, timeout.Token)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or ArgumentException
+                        || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        logger.LogMessage($"{LogPrefix}{label}: daemon unavailable, building locally.", MessageImportance.Normal);
+                        break;
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    // Publication may have happened between our first miss and the grant.
+                    if (Lookup(out reason) is { } published)
+                    {
+                        logger.LogMessage($"{LogPrefix}{label}: reused concurrent build.", MessageImportance.Normal);
+                        return published;
+                    }
+
+                    if (!retry)
+                    {
+                        break;
+                    }
+                }
+            }
+
             LogMiss(logger, label, reason, requestKey);
-        }
-        else
-        {
-            LogMiss(logger, label, $"mode {Settings.Mode} never serves hits", requestKey);
-        }
+            Statistics.RecordMiss();
+            if (Settings.CanStoreEntries)
+            {
+                var pending = new PendingRequest(requestKey, cacheable.Targets, lease);
+                if (_pending.TryAdd(node!, pending))
+                {
+                    lease = null; // Ownership passes to the pending request until publication finishes.
+                }
+            }
 
-        Statistics.RecordMiss();
-        if (Settings.CanStoreEntries)
-        {
-            _pending[node!] = new PendingRequest(requestKey, cacheable.Targets);
+            return CacheResult.IndicateNonCacheHit(CacheResultType.CacheMiss);
         }
-
-        return CacheResult.IndicateNonCacheHit(CacheResultType.CacheMiss);
+        finally
+        {
+            lease?.Dispose();
+        }
     }
 
     /// <summary>
@@ -341,40 +395,61 @@ internal sealed class BuildCacheSession
             return;
         }
 
-        var key = _keys[node];
-        var label = key.Components.Label;
-        if (result.OverallResult != BuildResultCode.Success)
+        var publishing = false;
+        try
         {
-            Statistics.RecordFailed();
-            return;
-        }
+            var key = _keys[node];
+            var label = key.Components.Label;
+            if (result.OverallResult != BuildResultCode.Success)
+            {
+                Statistics.RecordFailed();
+                return;
+            }
 
-        var changedInput = FindChangedInput(key);
-        if (changedInput is not null)
+            var changedInput = FindChangedInput(key);
+            if (changedInput is not null)
+            {
+                Statistics.RecordUncacheable();
+                logger.LogMessage(
+                    $"{LogPrefix}{label}: not stored, the input {_files.ToRelative(changedInput) ?? changedInput} changed during the build.",
+                    MessageImportance.High);
+                return;
+            }
+
+            var targetResults = TargetResultSerializer.Capture(result, pending.Targets);
+            if (targetResults is null)
+            {
+                Statistics.RecordUncacheable();
+                logger.LogMessage($"{LogPrefix}{label}: not stored, a requested target has no successful result.", MessageImportance.High);
+                return;
+            }
+
+            // Projects that reference this one and are served from the cache compare their outputs
+            // with what this build just wrote.
+            _products[node] = ReadBuiltProducts(snapshot);
+            _publishing.Add(Task.Run(() => PublishAsync(node, snapshot, key, pending, targetResults)));
+            publishing = true;
+        }
+        finally
         {
-            Statistics.RecordUncacheable();
-            logger.LogMessage(
-                $"{LogPrefix}{label}: not stored, the input {_files.ToRelative(changedInput) ?? changedInput} changed during the build.",
-                MessageImportance.High);
-            return;
+            if (!publishing)
+            {
+                pending.Lease?.Dispose();
+            }
         }
+    }
 
-        var targetResults = TargetResultSerializer.Capture(result, pending.Targets);
-        if (targetResults is null)
+    public void ReleasePendingLeases()
+    {
+        foreach (var request in _pending.Values)
         {
-            Statistics.RecordUncacheable();
-            logger.LogMessage($"{LogPrefix}{label}: not stored, a requested target has no successful result.", MessageImportance.High);
-            return;
+            request.Lease?.Dispose();
         }
-
-        // Projects that reference this one and are served from the cache compare their outputs
-        // with what this build just wrote.
-        _products[node] = ReadBuiltProducts(snapshot);
-        _publishing.Add(Task.Run(() => PublishAsync(node, snapshot, key, pending, targetResults)));
     }
 
     public void End(PluginLoggerBase logger)
     {
+        ReleasePendingLeases();
         Task.WaitAll(_publishing.ToArray());
 
         foreach (var (node, _) in _pending)
@@ -526,6 +601,7 @@ internal sealed class BuildCacheSession
         }
         finally
         {
+            pending.Lease?.Dispose();
             _publishGate.Release();
         }
     }
@@ -778,5 +854,5 @@ internal sealed class BuildCacheSession
         return $"plugin {plugin}; msbuild {msbuild}; {RuntimeInformation.RuntimeIdentifier}";
     }
 
-    private sealed record PendingRequest(string Key, IReadOnlyList<string> Targets);
+    private sealed record PendingRequest(string Key, IReadOnlyList<string> Targets, BuildLease? Lease);
 }
