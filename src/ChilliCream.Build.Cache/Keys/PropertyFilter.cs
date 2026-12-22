@@ -34,6 +34,12 @@ internal sealed class PropertyFilter
         "IsGraphBuild",
         "NuGetInteractive",
 
+        // Whether the compilers run in a server or in their own process; the output is the same.
+        // "dotnet build --disable-build-servers" sets the first two.
+        "UseSharedCompilation",
+        "UseRazorBuildServer",
+        "SharedCompilationId",
+
         // Depend on the invocation, not on the project.
         "MSBuildNodeCount",
         "MSBuildStartupDirectory",

@@ -231,6 +231,21 @@ public class BuildCacheEndToEndTests
         outcome.AssertCounts(misses: 2);
     }
 
+    [Theory]
+    [InlineData("--disable-build-servers")]
+    [InlineData("-p:UseSharedCompilation=false")]
+    public void Build_Should_ReuseEntries_When_CompilerServerIsTurnedOff(string argument)
+    {
+        using var workspace = BuildWorkspace.Create();
+        workspace.PopulateCache();
+
+        var outcome = workspace.Build(argument);
+
+        Assert.Equal(0, outcome.ExitCode);
+        outcome.AssertCounts(misses: 0);
+        Assert.Equal(2, workspace.EntryCount);
+    }
+
     [Fact]
     public void Build_Should_RebuildProjectAndDependents_When_SourceChanges()
     {
