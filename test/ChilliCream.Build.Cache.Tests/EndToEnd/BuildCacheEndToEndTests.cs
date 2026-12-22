@@ -477,6 +477,51 @@ public class BuildCacheEndToEndTests
     }
 
     [Fact]
+    public void Build_Should_ShareEntries_When_ProjectsHaveStaticWebAssets()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Sharing requires Unix.");
+        using var workspace = BuildWorkspace.Create();
+        workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
+        foreach (var (project, sdk) in new[] { ("Lib", "Microsoft.NET.Sdk.Razor"), ("App", "Microsoft.NET.Sdk.Web") })
+        {
+            var file = workspace.GetPath($"{project}/{project}.csproj");
+            File.WriteAllText(file, File.ReadAllText(file).Replace("\"Microsoft.NET.Sdk\"", $"\"{sdk}\"", StringComparison.Ordinal));
+            workspace.Write($"{project}/wwwroot/{project}.txt", project);
+        }
+
+        TestSupport.GitCommand.Run(workspace.Root, "add", "-A");
+        TestSupport.GitCommand.Run(workspace.Root, "commit", "--quiet", "-m", "static web assets");
+        workspace.PopulateCache();
+        var worktree = workspace.Root + "-web";
+        TestSupport.GitCommand.Run(workspace.Root, "worktree", "add", "--quiet", "--detach", worktree);
+        try
+        {
+            CopyPlugin(workspace.Root, worktree);
+
+            var outcome = workspace.BuildIn(worktree);
+
+            Assert.True(outcome.ExitCode == 0, outcome.Output);
+            outcome.AssertCounts(misses: 0);
+            foreach (var manifest in new[]
+            {
+                "App/bin/Debug/net10.0/App.staticwebassets.runtime.json",
+                "App/obj/Debug/net10.0/staticwebassets.build.json",
+                "App/obj/Debug/net10.0/staticwebassets.development.json",
+                "Lib/obj/Debug/net10.0/staticwebassets.pack.json"
+            })
+            {
+                var content = File.ReadAllText(Path.Combine(worktree, manifest));
+                Assert.Contains(worktree + "/Lib/wwwroot/", content);
+                Assert.DoesNotContain(workspace.Root + "/", content);
+            }
+        }
+        finally
+        {
+            Directory.Delete(worktree, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RelativeWorktrees_Should_RestoreAndReadFixtureFromCurrentCheckout()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Sharing requires Unix.");

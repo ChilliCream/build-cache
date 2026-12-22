@@ -103,7 +103,7 @@ internal sealed class BuildCacheSession
         if (keys.Values.Any(key => key.Shared))
         {
             // These SDK scratch files hash physical paths. Let MSBuild regenerate them locally.
-            ignored = ignored.Concat(["*.csproj.CoreCompileInputs.cache", "*.genruntimeconfig.cache", "*.assets.cache"]);
+            ignored = ignored.Concat(["*.csproj.CoreCompileInputs.cache", "*.genruntimeconfig.cache", "*.assets.cache", "*.dswa.cache.json"]);
         }
 
         _ignoredOutputs = ignored.Select(pattern => new PathPattern(pattern)).ToArray();
