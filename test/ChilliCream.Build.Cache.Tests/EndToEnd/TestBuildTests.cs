@@ -151,15 +151,7 @@ public class TestBuildTests
         workspace.SetEnvironment(ExpectedValueVariable, "1");
         var ranMarker = workspace.GetPath("App/bin/Debug/net10.0/ran.txt");
         BuildOutcome RunTests(params string[] arguments) => RunDotnetTest(workspace, ["App/App.csproj"], ["-v:n", .. arguments]);
-
-        // MSBuild sometimes provides no graph (dotnet/msbuild#15310) and one project is not cached.
-        // So this populates the cache until it has both entries, and asserts misses instead of hits.
-        for (var attempt = 0; attempt < 5 && workspace.EntryCount < 2; attempt++)
-        {
-            AssertSucceeded(workspace.Build());
-        }
-
-        Assert.Equal(2, workspace.EntryCount);
+        workspace.PopulateCache();
 
         var filtered = RunTests("--filter", "FullyQualifiedName~Probe");
 

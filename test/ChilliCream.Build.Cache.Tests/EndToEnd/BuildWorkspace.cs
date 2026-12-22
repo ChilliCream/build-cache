@@ -315,6 +315,22 @@ internal sealed partial class BuildWorkspace : IDisposable
     public BuildOutcome Build(params string[] arguments) => Dotnet(Root, useServer: false, _environment, ["build", "App/App.csproj", "-v:n", .. arguments]);
 
     /// <summary>
+    /// Builds <c>App</c> until both projects have an entry. MSBuild sometimes provides no graph
+    /// (dotnet/msbuild#15310), and one project of that build is not cached. Later builds can hit
+    /// that too, so assert their misses instead of their hits.
+    /// </summary>
+    public void PopulateCache()
+    {
+        for (var attempt = 0; attempt < 5 && EntryCount < 2; attempt++)
+        {
+            var outcome = Build();
+            Assert.True(outcome.ExitCode == 0, outcome.Output);
+        }
+
+        Assert.Equal(2, EntryCount);
+    }
+
+    /// <summary>
     /// Builds <c>Lib</c> on its own; when it targets several frameworks that is an outer build.
     /// </summary>
     public BuildOutcome BuildLib() => Dotnet(Root, useServer: false, _environment, ["build", "Lib/Lib.csproj", "-v:n"]);

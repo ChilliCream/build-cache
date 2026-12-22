@@ -61,6 +61,26 @@ internal static class WorkTreePaths
             && Matches("OutDir", Path.Combine(bin, configuration, framework));
     }
 
+    /// <summary>
+    /// Returns the output folder this project has with worktree sharing switched the other way:
+    /// <c>bin/</c> for the artifacts layout and the artifacts folder for the SDK's <c>bin/</c>.
+    /// Returns <see langword="null"/> for any other layout.
+    /// </summary>
+    public static string? GetOutputFolderOfOtherLayout(ProjectSnapshot project, string root)
+    {
+        var name = Path.GetFileNameWithoutExtension(project.FullPath);
+        var framework = Path.Combine(project.GetProperty("Configuration"), project.GetProperty("TargetFramework"));
+        var standard = Path.Combine(project.Directory, "bin", framework);
+        if (HasArtifactLayout(project, root))
+        {
+            return standard;
+        }
+
+        return project.GetFullPathProperty("OutputPath") is { } output && Path.TrimEndingDirectorySeparator(output) == standard
+            ? Path.Combine(root, "artifacts", name, framework)
+            : null;
+    }
+
     public static string Normalize(string value, string root)
     {
         // Escape literal markers so paths and ordinary property values cannot alias each other.

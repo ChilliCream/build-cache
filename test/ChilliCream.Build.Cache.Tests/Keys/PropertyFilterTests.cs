@@ -15,6 +15,9 @@ public class PropertyFilterTests
     [InlineData("NuGetInteractive")]
     [InlineData("MSBuildStartupDirectory")]
     [InlineData("solutiondir")]
+    [InlineData("UseSharedCompilation")]
+    [InlineData("UseRazorBuildServer")]
+    [InlineData("SharedCompilationId")]
     public void Includes_Should_ReturnFalse_When_PropertyIsBuiltInIgnored(string name)
     {
         var filter = new PropertyFilter([], s_environment);

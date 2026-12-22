@@ -14,6 +14,9 @@ namespace ChilliCream.Build.Cache.Outputs;
 /// folder, another project, outside the repository) makes the project uncacheable: restoring it
 /// would write into files the key reads. Restore outputs live at the <c>obj/</c> root and are
 /// never included.
+/// MSBuild never drops an entry outside the current output folders from that list, so entries of
+/// earlier builds are skipped: files that no longer exist, and files in the output folder the
+/// project had before worktree sharing was switched on or off.
 /// </remarks>
 internal static class OutputCollector
 {
@@ -50,6 +53,7 @@ internal static class OutputCollector
             outputs.UnionWith(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
         }
 
+        var previousRoot = WorkTreePaths.GetOutputFolderOfOtherLayout(project, files.WorkTreeRoot);
         var fileList = Path.Combine(roots[1], project.GetProperty("MSBuildProjectFile") + ".FileListAbsolute.txt");
         if (File.Exists(fileList))
         {
@@ -62,7 +66,7 @@ internal static class OutputCollector
                 }
 
                 var full = Path.GetFullPath(ProjectSnapshot.NormalizeSeparators(written), projectDirectory);
-                if (roots.Any(root => IsUnder(full, root)))
+                if (roots.Any(root => IsUnder(full, root)) || !File.Exists(full))
                 {
                     continue;
                 }
@@ -77,15 +81,17 @@ internal static class OutputCollector
                     return new OutputCollection.Uncacheable($"it writes {files.ToRelative(full)}, a file git tracks or sees");
                 }
 
+                if (previousRoot is not null && IsUnder(full, previousRoot))
+                {
+                    continue;
+                }
+
                 if (!baseRoots.Any(root => IsUnder(full, root)))
                 {
                     return new OutputCollection.Uncacheable($"it writes {files.ToRelative(full)}, outside its bin/ and obj/ folders");
                 }
 
-                if (File.Exists(full))
-                {
-                    outputs.Add(full);
-                }
+                outputs.Add(full);
             }
         }
 

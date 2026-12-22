@@ -12,7 +12,9 @@ the plugin submits a separate `Build` graph and leaves test execution to the run
 
 The plugin collects files under `OutputPath` and `IntermediateOutputPath` and consults
 MSBuild's file list. A detected write into the source tree can make the project
-uncacheable. Opt a project out if a custom task produces required side effects that
+uncacheable. That list also keeps files of earlier builds. The plugin skips entries that
+no longer exist or that lie in the output folder used before worktree sharing was
+switched on or off. Opt a project out if a custom task produces required side effects that
 the plugin cannot restore.
 
 ## The cache key
@@ -26,7 +28,7 @@ different reference assemblies.
 | Plugin, MSBuild and runtime identifier | Changing the toolchain can change the output. |
 | Absolute checkout root | Debug information and generated files can embed paths. Experimental worktree sharing uses the common Git directory instead. |
 | Project path and global properties | Different target frameworks can create several nodes for one project. |
-| Evaluated properties and items | Configuration, references and compiler options affect the result. The plugin filters invocation details and environment-derived properties. |
+| Evaluated properties and items | Configuration, references and compiler options affect the result. The plugin filters invocation details, such as whether the compiler server is used, and environment-derived properties. |
 | Files | The plugin considers files Git sees under the project, including untracked source, imported project files, evaluated file items, configuration files up to the root and `project.assets.json`. It treats SDK and NuGet package files as fixed by path. |
 | Selected environment variables | Even an unset variable differs from a variable with an empty value. |
 | [Source revision](#commit-sha) | A project with source control queries enabled includes the commit. |

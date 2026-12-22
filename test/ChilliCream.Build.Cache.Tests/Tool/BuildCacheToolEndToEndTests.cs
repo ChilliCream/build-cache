@@ -56,6 +56,29 @@ public class BuildCacheToolEndToEndTests
         Assert.Equal(original, File.ReadAllText(response));
     }
 
+    [Theory]
+    [InlineData("off", "on")]
+    [InlineData("on", "off")]
+    public void Worktrees_Should_KeepStoringResults_When_SwitchedAfterABuild(string before, string after)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The relative layout requires Unix.");
+        using var workspace = BuildWorkspace.Create();
+        workspace.RemoveRepositoryPlugin();
+        workspace.Write(".gitignore", "bin/\nobj/\n.plugin*/\n/artifacts/\n");
+        Assert.Equal(0, workspace.RunTool("install").ExitCode);
+        Assert.Equal(0, workspace.RunTool("worktrees", before).ExitCode);
+        Assert.Equal(0, workspace.Build().ExitCode);
+
+        Assert.Equal(0, workspace.RunTool("worktrees", after).ExitCode);
+        workspace.SetLibValue("2");
+        var switched = workspace.Build();
+
+        Assert.Equal(0, switched.ExitCode);
+        Assert.DoesNotContain("not stored", switched.Output);
+        Assert.Equal(0, switched.RequireSummary().Uncacheable);
+        Assert.NotEqual(0, switched.RequireSummary().Stored);
+    }
+
     [Fact]
     public void Switches_Should_OverrideEachOther_When_SetForUserAndForClone()
     {
