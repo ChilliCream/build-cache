@@ -476,6 +476,41 @@ public class BuildCacheEndToEndTests
         }
     }
 
+    [Theory]
+    [InlineData("/.claude/worktrees/agent")]
+    [InlineData("-other/nested/agent")]
+    public void Build_Should_ShareEntries_When_WorktreeHasAnotherParentFolder(string location)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Sharing requires Unix.");
+        using var workspace = BuildWorkspace.Create();
+        workspace.SetEnvironment("ChilliCreamBuildCacheShareWorktrees", "true");
+        workspace.Append(".gitignore", ".claude/\n");
+        workspace.Write("nuget.config", "<configuration />");
+        TestSupport.GitCommand.Run(workspace.Root, "add", "-A");
+        TestSupport.GitCommand.Run(workspace.Root, "commit", "--quiet", "-m", "nuget.config");
+        workspace.PopulateCache();
+        var worktree = workspace.Root + location;
+        TestSupport.GitCommand.Run(workspace.Root, "worktree", "add", "--quiet", "--detach", worktree);
+        try
+        {
+            CopyPlugin(workspace.Root, worktree);
+
+            var outcome = workspace.BuildIn(worktree);
+
+            Assert.True(outcome.ExitCode == 0, outcome.Output);
+            outcome.AssertCounts(misses: 0);
+            Assert.Equal(2, workspace.EntryCount);
+        }
+        finally
+        {
+            Directory.Delete(worktree, recursive: true);
+            if (Directory.Exists(workspace.Root + "-other"))
+            {
+                Directory.Delete(workspace.Root + "-other", recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public void RelativeWorktrees_Should_RestoreAndReadFixtureFromCurrentCheckout()
     {

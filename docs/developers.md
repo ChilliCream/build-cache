@@ -105,6 +105,15 @@ An incompatible `PathMap`, Windows, or a graph with non-C# or nondeterministic
 projects keeps keys specific to the checkout. A key fallback does not undo
 compiler mapping. Other key inputs still apply, including source revision when enabled.
 
+Worktrees can be in any folder, including inside another checkout, such as
+`.claude/worktrees/agent`. Analyzer configuration above a worktree can still give it
+different keys, because the compiler reads it:
+
+- An `.editorconfig` above the worktree counts unless the one at the worktree root sets
+  `root = true`. It also counts if it covers source files or packages outside the worktree.
+- A `.globalconfig` above the worktree always counts. If you commit one at the repository
+  root, a worktree inside the main checkout sees two and does not share entries with it.
+
 On a hit the plugin relocates MSBuild results, SDK file lists, generated editorconfig
 files and coverage source-root maps. The SDK regenerates path-dependent scratch
 caches on the next ordinary build. On misses the plugin scans other outputs for

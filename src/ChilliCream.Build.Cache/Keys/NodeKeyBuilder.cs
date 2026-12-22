@@ -21,12 +21,14 @@ internal sealed class NodeKeyBuilder
     private readonly KeyContext _context;
     private readonly bool _recordProperties;
     private readonly string? _sharedRoot;
+    private readonly OutsideConfigFilter? _outsideConfig;
 
     public NodeKeyBuilder(KeyContext context, bool recordProperties, string? sharedRoot = null)
     {
         _context = context;
         _sharedRoot = sharedRoot;
         _recordProperties = recordProperties;
+        _outsideConfig = sharedRoot is null ? null : new OutsideConfigFilter(context.RepositoryRoot);
     }
 
     /// <summary>
@@ -81,6 +83,7 @@ internal sealed class NodeKeyBuilder
     /// <param name="dependencies">The labels and keys of the nodes this node references.</param>
     public NodeKey Compute(ProjectSnapshot project, IEnumerable<KeyValuePair<string, string>> dependencies)
     {
+        project = _outsideConfig?.Apply(project) ?? project;
         var label = GetLabel(project);
 
         var includedProperties = project.Properties
@@ -102,7 +105,7 @@ internal sealed class NodeKeyBuilder
                 files[display] = _context.Hashes.GetHash(input.FullPath, out var stamp);
                 if (stamp != FileStamp.Missing && input.FullPath == assets)
                 {
-                    files[display] = ContentHash.OfText(WorkTreePaths.Normalize(File.ReadAllText(assets), _context.RepositoryRoot));
+                    files[display] = ContentHash.OfText(OutsideConfigFilter.RemoveNuGetConfigPaths(WorkTreePaths.Normalize(File.ReadAllText(assets), _context.RepositoryRoot)));
                 }
 
                 stamps[input.FullPath] = stamp;
