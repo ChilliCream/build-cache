@@ -106,10 +106,16 @@ projects keeps keys specific to the checkout. A key fallback does not undo
 compiler mapping. Other key inputs still apply, including source revision when enabled.
 
 On a hit the plugin relocates MSBuild results, SDK file lists, generated editorconfig
-files and coverage source-root maps. The SDK regenerates path-dependent scratch
+files, coverage source-root maps and the static web asset manifests of ASP.NET Core
+projects. The SDK regenerates path-dependent scratch
 caches on the next ordinary build. On misses the plugin scans other outputs for
 physical checkout paths in UTF-8 and UTF-16LE and skips matching entries. This
 adds I/O and cannot detect every custom encoding or input outside the checkout.
+
+Razor writes the physical path of each `.razor` and `.cshtml` file into its generated
+source, which the compiler embeds compressed in the PDB. The compiled code and the
+debugger paths are the same in every worktree, but the checksums in the assembly and PDB differ.
+`Verify` therefore reports these projects when another worktree stored the entry.
 
 ## Test the result of an edit
 

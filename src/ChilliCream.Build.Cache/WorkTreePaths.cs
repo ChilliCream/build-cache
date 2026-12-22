@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using ChilliCream.Build.Cache.Projects;
 using ChilliCream.Build.Cache.Storage;
 using Microsoft.Build.Evaluation;
@@ -123,6 +124,12 @@ internal static class WorkTreePaths
             return output;
         }
 
+        if (IsStaticWebAssetsManifest(output.Path))
+        {
+            from = JavaScriptEncoder.UnsafeRelaxedJsonEscaping.Encode(from);
+            root = JavaScriptEncoder.UnsafeRelaxedJsonEscaping.Encode(root);
+        }
+
         // Keep the BOM in the decoded text so it survives the round trip.
         // The coverage SDK writes UTF-16LE, unlike MSBuild's UTF-8 file lists.
         var bytes = File.ReadAllBytes(store.Layout.GetBlobPath(output.Hash));
@@ -146,7 +153,16 @@ internal static class WorkTreePaths
     private static bool IsSdkText(string path)
         => path.EndsWith(".csproj.FileListAbsolute.txt", StringComparison.Ordinal)
             || path.EndsWith(".GeneratedMSBuildEditorConfig.editorconfig", StringComparison.Ordinal)
-            || Path.GetFileName(path).StartsWith(".msCoverageSourceRootsMapping_", StringComparison.Ordinal);
+            || Path.GetFileName(path).StartsWith(".msCoverageSourceRootsMapping_", StringComparison.Ordinal)
+            || IsStaticWebAssetsManifest(path);
+
+    // The Web and Razor SDKs list physical content folders in these files, such as
+    // staticwebassets.build.json, which publishing reads, and App.staticwebassets.runtime.json,
+    // which the app reads when it starts in development.
+    private static bool IsStaticWebAssetsManifest(string path)
+        => path.EndsWith(".staticwebassets.runtime.json", StringComparison.Ordinal)
+            || (Path.GetFileName(path).StartsWith("staticwebassets.", StringComparison.Ordinal)
+                && path.EndsWith(".json", StringComparison.Ordinal));
 
     // PathMap only applies to the compiler. Reject outputs that still contain the physical
     // checkout path, for example files emitted by generators or custom targets.
