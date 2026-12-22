@@ -67,11 +67,16 @@
     <ChilliCreamBuildCacheCheckout Condition="'$(ChilliCreamBuildCacheIsWorktree)' == 'true'">$(ChilliCreamBuildCacheGitFileParent)</ChilliCreamBuildCacheCheckout>
   </PropertyGroup>
 
-  <!-- The user import runs after NuGet chooses obj/ and before the SDK computes OutputPath. -->
+  <!--
+    The user import runs after NuGet chooses obj/ and before the SDK computes OutputPath.
+    ChilliCreamBuildCacheEnabled=false must not change the layout: otherwise a build with the
+    cache and a test run of the built assemblies without it use different folders, and the tests
+    pass or fail on old assemblies. ChilliCreamBuildCacheShareWorktrees=false keeps the SDK layout.
+  -->
   <PropertyGroup Condition="'$(ChilliCreamBuildCacheEarlyImport)' == 'true' and '$(ChilliCreamBuildCacheConfiguredWorktrees)' == 'on'
                             and '$(ChilliCreamBuildCacheConfiguredCache)' != 'off' and '$(ChilliCreamBuildCacheCheckout)' != ''
                             and '$(ChilliCreamBuildCacheShareWorktrees)' == '' and '$(MSBuildProjectExtension)' == '.csproj'
-                            and '$(ChilliCreamBuildCacheEnabled)' != 'false' and '$(DeterministicSourcePaths)' != 'true'
+                            and '$(DeterministicSourcePaths)' != 'true'
                             and '$(UsingMicrosoftNETSdk)' == 'true' and '$(PathMap)' == '' and '$(ArtifactsPath)' == ''
                             and '$(UseArtifactsOutput)' != 'true' and '$(BaseOutputPath)' == '' and '$(OutputPath)' == '' and '$(OutDir)' == ''">
     <ChilliCreamBuildCacheShareWorktrees>relative</ChilliCreamBuildCacheShareWorktrees>

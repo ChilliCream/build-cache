@@ -107,7 +107,7 @@ in its key. An empty commit can therefore invalidate the entry.
 |---|---|
 | Local with the plugin targets imported | The targets disable SDK source control queries by default. Repeated local commits can reuse unchanged projects. |
 | `CI=true`, `ContinuousIntegrationBuild=true` or `ChilliCreamBuildCacheKeepSourceRevision=true` | The targets leave SDK behavior in place. Keep this for builds that publish provenance. |
-| One invocation with `-p:ChilliCreamBuildCacheEnabled=false` | Skips cache lookup and publication. The other target defaults still apply. |
+| One invocation with `-p:ChilliCreamBuildCacheEnabled=false` | Skips cache lookup and publication. The other target defaults still apply, including the output folder used for worktree sharing. |
 | CLI configuration `cache=off` | The targets leave normal build settings in place unless a project or command line explicitly opts back in. |
 
 ## Settings
@@ -203,9 +203,11 @@ a particular input, change that input and inspect the next build with
 Run the tests and pack both packages from the repository root.
 
 ```sh
-dotnet test ChilliCream.Build.Cache.slnx -noAutoResponse -p:ChilliCreamBuildCacheEnabled=false
+dotnet test ChilliCream.Build.Cache.slnx -noAutoResponse -p:ChilliCreamBuildCacheEnabled=false -p:ChilliCreamBuildCacheShareWorktrees=false
 dotnet pack ChilliCream.Build.Cache.slnx -c Release -o artifacts/packages -noAutoResponse -p:ChilliCreamBuildCacheEnabled=false
 ```
 
+`ChilliCreamBuildCacheShareWorktrees=false` keeps the SDK output layout if you have worktree
+sharing on for your user. One test packs the plugin from that layout.
 The end-to-end tests run real `dotnet` builds of temporary Git repositories. Restore must be
 able to resolve the .NET 9 and .NET 10 targeting packs for those builds.

@@ -30,7 +30,33 @@ internal sealed class TestBuildGraph(string runnerTarget, GraphNodeIndex<Project
     private const string NoBuildProperty = "VSTestNoBuild";
     private const string InsideVisualStudioProperty = "BuildingInsideVisualStudio";
     private const string DesignTimeBuildProperty = "DesignTimeBuild";
-    private const string SessionCorrelationIdProperty = "VSTestSessionCorrelationId";
+
+    /// <summary>
+    /// Global properties <c>dotnet test</c> sets for the VSTest runner only. They reach every
+    /// referenced project, so a new filter would otherwise give the whole graph new keys.
+    /// Options that packages can act on during a build stay in: <c>VSTestCollect</c>,
+    /// <c>VSTestSetting</c> and <c>VSTestTestAdapterPath</c>.
+    /// </summary>
+    private static readonly string[] s_runnerOnlyProperties =
+    [
+        "VSTestArtifactsProcessingMode",
+        "VSTestBlame",
+        "VSTestBlameCrash",
+        "VSTestBlameCrashCollectAlways",
+        "VSTestBlameCrashDumpType",
+        "VSTestBlameHang",
+        "VSTestBlameHangDumpType",
+        "VSTestBlameHangTimeout",
+        "VSTestCLIRunSettings",
+        "VSTestDiag",
+        "VSTestListTests",
+        "VSTestLogger",
+        "VSTestNoLogo",
+        "VSTestResultsDirectory",
+        "VSTestSessionCorrelationId",
+        "VSTestTestCaseFilter",
+        "VSTestVerbosity"
+    ];
 
     public static TestBuildGraph? Build(CacheContext context, PluginLoggerBase logger, CancellationToken cancellationToken)
     {
@@ -150,8 +176,13 @@ internal sealed class TestBuildGraph(string runnerTarget, GraphNodeIndex<Project
     {
         var properties = CopyProperties(project.GlobalProperties);
 
-        // Keep this per-run ID with the runner. It would invalidate every build key.
-        properties.Remove(SessionCorrelationIdProperty);
+        // The build runs without them, so its keys describe what was built. The runner target
+        // still sees them in the original request.
+        foreach (var name in s_runnerOnlyProperties)
+        {
+            properties.Remove(name);
+        }
+
         return properties;
     }
 

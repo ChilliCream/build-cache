@@ -56,8 +56,10 @@ has yet to be verified.
 Run commands from a folder containing the intended solution or project.
 From another folder, pass the path explicitly. VSTest accepts a positional
 project path. MTP uses `--project` or `--solution`. Changing the entry point,
-configuration, SDK or build properties can produce different keys. A warm
-`dotnet build` does not guarantee a hit for the first `dotnet test`.
+configuration, SDK or build properties can produce different keys. Options that only
+affect the VSTest run, such as `--filter`, `--logger` and `--results-directory`, stay
+out of the keys. `--collect`, `--settings` and `--test-adapter-path` are part of them.
+A warm `dotnet build` does not guarantee a hit for the first `dotnet test`.
 
 ## How does multi-targeting work?
 
