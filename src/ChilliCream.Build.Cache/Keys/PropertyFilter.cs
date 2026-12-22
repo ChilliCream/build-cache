@@ -45,7 +45,12 @@ internal sealed class PropertyFilter
 
         // Whether dependency files in output folders are hard links or copies; their content,
         // which is what an entry stores, is the same either way.
-        "CreateHardLinksForCopyLocalIfPossible"
+        "CreateHardLinksForCopyLocalIfPossible",
+
+        // MSBuild sets this to the most recently modified import, for up-to-date checks. Restore
+        // writes nuget.g.props and nuget.g.targets in quick succession; when both get the same
+        // timestamp (common on Windows) the pick varies between otherwise identical checkouts.
+        "MSBuildAllProjects"
     ];
 
     private readonly HashSet<string> _ignored;

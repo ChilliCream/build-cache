@@ -117,8 +117,9 @@ project, build it and undo the edit. An earlier cache entry can still be reused.
 To cover many repositories, run `dotnet build-cache install --graph-root ~/code`.
 It adds a response file above your checkouts. A closer `Directory.Build.rsp` takes
 precedence. By default, worktrees share storage and each checkout path has its own
-entries. For deterministic C# builds on Unix, you can try [sharing entries across
-linked worktrees](docs/developers.md#sharing-entries-across-linked-worktrees).
+entries. For deterministic C# builds, you can try [sharing entries across
+linked worktrees](docs/developers.md#sharing-entries-across-linked-worktrees)
+(`true` mode on Windows and Unix; the relative layout is Unix-only).
 
 | Task | Command |
 |---|---|

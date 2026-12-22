@@ -38,9 +38,10 @@ A shared store does not make a path-dependent build portable.
 ## Sharing entries across linked worktrees
 
 This experimental option requires a build of the plugin containing this feature.
-The published 0.1.0 package ignores it. Use it for deterministic C# projects on Unix
-when every worktree belongs to the same trusted clone and the build produces
-relocatable outputs. Keep one independent checkout per agent.
+The published 0.1.0 package ignores it. Use it for deterministic C# projects when
+every worktree belongs to the same trusted clone and the build produces
+relocatable outputs. Fixed virtual source paths (`true`) work on Windows and Unix;
+the relative layout is Unix-only. Keep one independent checkout per agent.
 
 ### Relative paths for test runners
 
@@ -93,6 +94,12 @@ and run `dotnet build -p:ChilliCreamBuildCacheShareWorktrees=true` in each check
 This maps the compiler source root to `/_/repo`, including debugger paths and
 `CallerFilePath`. Reading files under that virtual path can fail even on a cold build.
 
+On Windows the mapping works the same way: compiled paths become `/_/repo/...`, as
+on Unix. The plugin matches the checkout path case-insensitively, in both `\` and
+`/` forms, so `C:\src\app` and `c:\SRC\App` share entries. Paths outside the
+checkout, such as the SDK's `.globalconfig` probes in parent folders, are also
+compared without case.
+
 ### Check the results
 
 Build the same commit in two linked worktrees. Check the second summary for hits,
@@ -101,8 +108,8 @@ then edit the application and check that unchanged libraries still hit. Run
 fresh checkout and run your tests too. Comparing outputs cannot establish that
 a mapped path works at runtime.
 
-An incompatible `PathMap`, Windows, or a graph with non-C# or nondeterministic
-projects keeps keys specific to the checkout. A key fallback does not undo
+An incompatible `PathMap`, the relative layout on Windows, or a graph with non-C#
+or nondeterministic projects keeps keys specific to the checkout. A key fallback does not undo
 compiler mapping. Other key inputs still apply, including source revision when enabled.
 
 On a hit the plugin relocates MSBuild results, SDK file lists, generated editorconfig
