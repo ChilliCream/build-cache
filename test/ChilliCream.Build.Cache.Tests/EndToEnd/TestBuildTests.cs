@@ -144,6 +144,77 @@ public class TestBuildTests
         Assert.True(File.Exists(linked.Combine("artifacts", "App", "Debug", "net10.0", "ran.txt")));
     }
 
+    [Fact]
+    public void Test_Should_ReuseTheEntriesOfTheBuild_When_OnlyVSTestRunOptionsDiffer()
+    {
+        using var workspace = CreateWorkspace(useMtp: false);
+        workspace.SetEnvironment(ExpectedValueVariable, "1");
+        var ranMarker = workspace.GetPath("App/bin/Debug/net10.0/ran.txt");
+        BuildOutcome RunTests(params string[] arguments) => RunDotnetTest(workspace, ["App/App.csproj"], ["-v:n", .. arguments]);
+
+        // MSBuild sometimes provides no graph (dotnet/msbuild#15310) and one project is not cached.
+        // So this populates the cache until it has both entries, and asserts misses instead of hits.
+        for (var attempt = 0; attempt < 5 && workspace.EntryCount < 2; attempt++)
+        {
+            AssertSucceeded(workspace.Build());
+        }
+
+        Assert.Equal(2, workspace.EntryCount);
+
+        var filtered = RunTests("--filter", "FullyQualifiedName~Probe");
+
+        AssertSucceeded(filtered);
+        filtered.AssertCounts(misses: 0);
+        Assert.True(File.Exists(ranMarker));
+
+        // The runner still gets the options: this filter selects no test, and the results file is written.
+        File.Delete(ranMarker);
+        var unmatched = RunTests("--filter", "FullyQualifiedName~Missing");
+        unmatched.AssertCounts(misses: 0);
+        Assert.False(File.Exists(ranMarker));
+
+        var logged = RunTests("--logger", "trx;LogFileName=run.trx", "--results-directory", workspace.GetPath("results"), "--blame-hang-timeout", "5m");
+        AssertSucceeded(logged);
+        logged.AssertCounts(misses: 0);
+        Assert.True(File.Exists(workspace.GetPath("results/run.trx")));
+        Assert.Equal(2, workspace.EntryCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Test_Should_RunTheLatestBuild_When_CacheIsTurnedOffForOneInvocation(bool useMtp)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The relative layout requires Unix.");
+        const string cacheOff = "-p:ChilliCreamBuildCacheEnabled=false";
+        using var workspace = CreateWorkspace(useMtp);
+        workspace.RemoveRepositoryPlugin();
+        AssertSucceeded(workspace.RunTool("install"));
+        AssertSucceeded(workspace.RunTool("worktrees", "on"));
+        string[] project = useMtp ? ["--project", "App/App.csproj"] : ["App/App.csproj"];
+        BuildOutcome RunBuiltTests(params string[] arguments) => RunDotnetTest(workspace, project, ["--no-build", .. arguments]);
+
+        // Built without the cache, changed, built with the cache, tested without it.
+        AssertSucceeded(workspace.Build(cacheOff));
+        workspace.SetLibValue("2");
+        AssertSucceeded(workspace.Build());
+        workspace.SetEnvironment(ExpectedValueVariable, "2");
+        AssertSucceeded(RunBuiltTests(cacheOff));
+
+        // The other way around.
+        workspace.SetLibValue("3");
+        AssertSucceeded(workspace.Build(cacheOff));
+        workspace.SetEnvironment(ExpectedValueVariable, "3");
+        AssertSucceeded(RunBuiltTests());
+        Assert.False(Directory.Exists(workspace.GetPath("App/bin")));
+
+        // Turning sharing off for one invocation is what brings the SDK layout back.
+        const string sharingOff = "-p:ChilliCreamBuildCacheShareWorktrees=false";
+        AssertSucceeded(workspace.Build(sharingOff));
+        AssertSucceeded(RunBuiltTests(sharingOff));
+        Assert.True(File.Exists(workspace.GetPath("App/bin/Debug/net10.0/App.dll")));
+    }
+
     private static BuildWorkspace CreateWorkspace(bool useMtp, bool multiTarget = false, bool withSecondProject = false)
     {
         var workspace = BuildWorkspace.Create();

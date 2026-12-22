@@ -62,6 +62,12 @@ only determines where the CLI writes the graph switch. Use
 Clone settings take precedence. Switching layouts leaves existing files on
 disk. Clean stale outputs when switching and ignore `artifacts/` in Git.
 
+`-p:ChilliCreamBuildCacheEnabled=false` skips the cache for one invocation and keeps
+this layout, so `dotnet test --no-build` finds the latest build with or without it.
+If your tests search for the repository from their output folder and need `bin/`, use
+`dotnet build-cache worktrees off` for the clone. For a single invocation, pass
+`-p:ChilliCreamBuildCacheShareWorktrees=false` to the build and to the test.
+
 The Unix installer adds an early MSBuild import under
 `$(MSBuildUserExtensionsPath)/Current/Imports/Microsoft.Common.props/ImportBefore`.
 When sharing is enabled it sets `BaseOutputPath` per checkout, leaving the SDK's
